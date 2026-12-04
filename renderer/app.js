@@ -26,6 +26,27 @@ function api(method, path, body) {
   return window.phonote.rest({ method, path, body });
 }
 
+function shortcutLabel(accelerator) {
+  return String(accelerator || 'Control+Alt+P')
+    .replaceAll('Control', 'Ctrl')
+    .replaceAll('Command', '⌘')
+    .replaceAll('Super', 'Win')
+    .replaceAll('+', ' + ');
+}
+
+function updateShortcutHints() {
+  const accelerator = (state.config && state.config.hotkey) || 'Control+Alt+P';
+  const label = shortcutLabel(accelerator);
+  const capture = el('capture');
+  capture.title = `${label} 截图`;
+  capture.setAttribute('aria-keyshortcuts', accelerator);
+}
+
+function captureHint() {
+  const accelerator = (state.config && state.config.hotkey) || 'Control+Alt+P';
+  return `按 ${shortcutLabel(accelerator)} 截图，图片会进入这里`;
+}
+
 function isReadonly() {
   return Boolean(state.config && state.config.readonly);
 }
@@ -121,7 +142,7 @@ async function loadBuffer() {
   container.replaceChildren();
   el('buffer-count').textContent = captures.length ? `剩 ${captures.length} 张` : '空';
   if (captures.length === 0) {
-    container.append(hint('按 Ctrl+Shift+S 截图，图片会进入这里'));
+    container.append(hint(captureHint()));
     return;
   }
   for (const capture of captures) {
@@ -745,6 +766,7 @@ async function reload() {
 
 async function boot() {
   state.config = await window.phonote.config();
+  updateShortcutHints();
   applyMode();
   state.server = await window.phonote.serverStatus();
   showServer(state.server);

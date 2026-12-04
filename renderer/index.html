@@ -11,18 +11,24 @@
   </head>
   <body>
     <header class="toolbar">
-      <div class="brand">PhoNote</div>
-      <button id="capture" title="Ctrl+Shift+S">截图入缓冲区</button>
-      <button id="new-folder">新建目录</button>
-      <button id="new-note">新建笔记</button>
-      <button id="rename">改名</button>
-      <button id="delete">删除</button>
-      <button id="save">保存笔记</button>
-      <button id="export">导出 Markdown</button>
+      <div class="brand" aria-label="PhoNote">PhoNote</div>
+      <div class="toolbar-group" aria-label="采集与创建">
+        <button id="capture" title="截图热键">截图入缓冲区</button>
+        <button id="new-folder">新建目录</button>
+        <button id="new-note">新建笔记</button>
+      </div>
+      <div class="toolbar-group toolbar-group-muted" aria-label="笔记操作">
+        <button id="rename">改名</button>
+        <button id="delete">删除</button>
+        <button id="save">保存笔记</button>
+        <button id="export">导出 Markdown</button>
+      </div>
       <span class="spacer"></span>
       <span id="mode" class="mode"></span>
-      <button id="settings">设置</button>
-      <button id="open-folder">打开目录</button>
+      <div class="toolbar-group toolbar-group-muted" aria-label="应用设置">
+        <button id="settings">设置</button>
+        <button id="open-folder">打开目录</button>
+      </div>
     </header>
 
     <p id="status" class="status">准备就绪</p>
