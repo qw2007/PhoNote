@@ -13,9 +13,11 @@ $version = $pkg.version
 $out = Join-Path $root "dist\PhoNote-win32-x64"
 $electronDist = Join-Path $root "node_modules\electron\dist"
 $backend = Join-Path $root "backend\bin\phonote-backend.exe"
+$backendInfo = Join-Path $root "backend\bin\phonote-backend.build.json"
 
 if (-not (Test-Path $electronDist)) { throw "找不到 electron 发行版：$electronDist（先 npm install 并跑 node node_modules/electron/install.js）" }
 if (-not (Test-Path $backend)) { throw "找不到后端：$backend（先按 README 里的 PyInstaller 步骤构建）" }
+if (-not (Test-Path $backendInfo)) { throw "找不到后端构建来源信息：$backendInfo（请重新构建后端）" }
 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
@@ -38,6 +40,7 @@ Copy-Item (Join-Path $root "renderer\*.js") (Join-Path $appDir "renderer") -Forc
 Copy-Item (Join-Path $root "renderer\*.html") (Join-Path $appDir "renderer") -Force
 Copy-Item (Join-Path $root "renderer\*.css") (Join-Path $appDir "renderer") -Force
 Copy-Item $backend (Join-Path $appDir "backend\bin") -Force
+Copy-Item $backendInfo (Join-Path $appDir "backend\bin") -Force
 
 # 应用自己的 package.json：不能带 devDependencies，否则会被当成要装依赖
 $appPkg = [ordered]@{

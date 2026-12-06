@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/qw2007/DRiver-api.git",
+  "commit": "59026ef847ce973f22d503289556982cdaffa683",
+  "platformVersion": "0.1.0",
+  "pluginVersion": "0.3.0",
+  "productVersion": "0.3.1",
+  "python": ">=3.11"
+}

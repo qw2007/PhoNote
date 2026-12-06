@@ -639,6 +639,7 @@ async function saveSettings(event) {
     aiModel: el('cfg-ai-model').value.trim(),
   };
   state.config = await window.phonote.saveConfig(patch);
+  updateShortcutHints();
   state.server = await window.phonote.serverStatus();
   showServer(state.server);
   el('settings-dialog').close();

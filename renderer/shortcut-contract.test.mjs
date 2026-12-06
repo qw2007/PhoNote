@@ -15,3 +15,9 @@ test('shortcut hints are driven by the configured hotkey', () => {
   assert.match(app, /function shortcutLabel\(/);
 });
 
+test('saving settings refreshes the visible shortcut hint', () => {
+  const saveSettings = app.match(/async function saveSettings\(event\) \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(saveSettings, /state\.config = await window\.phonote\.saveConfig\(patch\)/);
+  assert.match(saveSettings, /updateShortcutHints\(\)/);
+});
+

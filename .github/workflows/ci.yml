@@ -25,6 +25,9 @@ jobs:
           node --check preload.js
           node --check renderer/app.js
 
+      - name: 快捷键契约测试
+        run: node --test renderer/shortcut-contract.test.mjs
+
       - name: package.json 可解析且关键字段齐全
         run: |
           node -e '
@@ -42,6 +45,9 @@ jobs:
             if (!extra) throw new Error("内置后端没被打进 resources/app/backend/bin");
             if (!(extra.filter || []).includes("phonote-backend.exe")) {
               throw new Error("extraResources 没带上 phonote-backend.exe");
+            }
+            if (!(extra.filter || []).includes("phonote-backend.build.json")) {
+              throw new Error("extraResources 没带上后端构建来源信息");
             }
             for (const icon of ["installerIcon", "uninstallerIcon", "installerHeaderIcon"]) {
               if (!b.nsis[icon]) throw new Error(`nsis.${icon} 没配`);
@@ -69,3 +75,26 @@ jobs:
             exit 1
           fi
           echo "没有本机绝对路径与个人邮箱"
+
+  backend-lock:
+    name: backend lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 读取锁定的 DRiver-api commit
+        id: lock
+        shell: pwsh
+        run: |
+          $lock = Get-Content backend/backend-lock.json -Raw | ConvertFrom-Json
+          "commit=$($lock.commit)" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/checkout@v4
+        with:
+          repository: qw2007/DRiver-api
+          ref: ${{ steps.lock.outputs.commit }}
+          path: driver-api
+
+      - name: 验证 PhoNote 与后端构建契约
+        shell: pwsh
+        run: ./scripts/verify-backend-lock.ps1 -Platform "$env:GITHUB_WORKSPACE/driver-api"

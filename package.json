@@ -34,7 +34,8 @@
         "from": "backend/bin",
         "to": "app/backend/bin",
         "filter": [
-          "phonote-backend.exe"
+          "phonote-backend.exe",
+          "phonote-backend.build.json"
         ]
       }
     ],

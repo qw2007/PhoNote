@@ -132,18 +132,34 @@ node node_modules/electron/install.js
 # 2) 开发模式启动（连你手动起的外部服务）
 npm start
 
-# 3) 打包成安装程序（需先按 scripts/build-backend.ps1 生成内置后端）
+# 3) 在 DRiver-api 仓库建立环境并安装 sidecar 构建依赖
+#    该仓库的 commit 必须与 backend/backend-lock.json 一致
+Set-Location ..\DRiver-api
+python -m venv .venv
+.venv\Scripts\python -m pip install -e ".[build]"
+$env:PHONOTE_PLATFORM = (Get-Location).Path
+
+# 4) 回到 PhoNote，严格校验后端来源后构建 sidecar
+Set-Location ..\PhoNote
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-backend.ps1
+
+# 本地临时验证未提交的 DRiver-api 改动时显式允许 dirty checkout
+# powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-backend.ps1 -AllowDirty
+
+# 5) 打包成安装程序
 $env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-builder-binaries/"
 npm run installer
 ```
 
 内置后端由 `scripts/build-backend.ps1` 用 PyInstaller 打进 `backend/bin/phonote-backend.exe`
-（需要驱动平台仓库的源码与虚拟环境，脚本参数见文件头）。
+，并同时写出 `backend/bin/phonote-backend.build.json`，记录 DRiver-api commit、平台版本、插件版本与构建时间。
+构建脚本默认拒绝远端、commit 或版本不匹配的后端；只有本地临时构建才应使用 `-AllowDirty`。
 
 ## CI
 
-`.github/workflows/ci.yml` 只做能在干净 runner 上确定完成的事：三个 JS 文件语法检查、
-`package.json` 可解析、安装包配置（`build` 段、NSIS 选项、`extraResources`）存在且指向正确路径。
+`.github/workflows/ci.yml` 会运行三个 JS 文件语法检查、快捷键契约测试、
+`package.json` 可解析、安装包配置（`build` 段、NSIS 选项、`extraResources`）检查，
+并从锁定的 commit 检出 DRiver-api 验证跨仓库构建契约。
 PyInstaller 后端与 Electron 二进制体积太大，不在 CI 里下载。
 
 ## 已知限制（不是 bug）

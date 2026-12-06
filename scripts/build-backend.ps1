@@ -1,7 +1,9 @@
 param(
   [string]$Python = "",
   [string]$Platform = "",
-  [string]$OutDir = ""
+  [string]$OutDir = "",
+  [switch]$AllowDirty,
+  [switch]$SkipLockVerification
 )
 
 # 把平台侧的 pho_note 插件（含手机版页面）打成单文件 sidecar。
@@ -12,20 +14,31 @@ if (-not $Platform) {
   $Platform = $env:PHONOTE_PLATFORM
 }
 if (-not $Platform) {
-  throw "请设置 PHONOTE_PLATFORM 指向驱动平台仓库根目录（或用 -Platform 指定）。"
+  throw "Set PHONOTE_PLATFORM to the driver platform checkout or pass -Platform."
 }
 $Platform = (Resolve-Path $Platform).Path
 if (-not $Python) {
   $Python = Join-Path $Platform ".venv\Scripts\python.exe"
 }
 if (-not (Test-Path $Python)) {
-  throw "找不到 Python：$Python（用 -Python 指定，或在平台仓库里先建 .venv）"
+  throw "Python executable not found: $Python"
 }
 if (-not (Test-Path (Join-Path $Platform "src\driver_platform"))) {
-  throw "在 $Platform 下没看到 src\driver_platform，这个目录不像驱动平台仓库。"
+  throw "Driver platform source tree not found under $Platform"
 }
 if (-not $OutDir) {
   $OutDir = Join-Path (Split-Path $PSScriptRoot -Parent) "backend\bin"
+}
+
+if (-not $SkipLockVerification) {
+  $verifier = Join-Path $PSScriptRoot "verify-backend-lock.ps1"
+  if (-not (Test-Path $verifier)) {
+    throw "Backend lock verifier not found: $verifier"
+  }
+  & $verifier -Platform $Platform -AllowDirty:$AllowDirty
+  if ($LASTEXITCODE -ne 0) {
+    throw "Backend lock verification failed: $LASTEXITCODE"
+  }
 }
 
 # 构建目录放在 $Platform\.tmp 里：PyInstaller 会大量写临时文件，
@@ -34,7 +47,7 @@ $work = Join-Path $Platform ".tmp\pyi-backend"
 $dist = Join-Path $Platform ".tmp\pyi-dist"
 $Sidecar = Join-Path (Split-Path $PSScriptRoot -Parent) "backend\sidecar.py"
 if (-not (Test-Path $Sidecar)) {
-  throw "找不到 sidecar：$Sidecar"
+  throw "Sidecar not found: $Sidecar"
 }
 
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
@@ -64,12 +77,26 @@ try {
     --workpath $work `
     --specpath $work `
     "$Sidecar" 2>&1 | Select-Object -Last 5
-  if ($LASTEXITCODE -ne 0) { throw "PyInstaller 失败：$LASTEXITCODE" }
+  if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed: $LASTEXITCODE" }
 } finally {
   Pop-Location
 }
 
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 Copy-Item (Join-Path $dist "phonote-backend.exe") (Join-Path $OutDir "phonote-backend.exe") -Force
+$lockPath = Join-Path (Split-Path $PSScriptRoot -Parent) "backend\backend-lock.json"
+$lock = Get-Content $lockPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$actualCommit = (& git -C $Platform rev-parse HEAD).Trim()
+$provenance = [ordered]@{
+  productVersion = [string]$lock.productVersion
+  driverApiCommit = $actualCommit
+  driverApiVersion = [string]$lock.platformVersion
+  phoNotePluginVersion = [string]$lock.pluginVersion
+  builtAtUtc = [DateTime]::UtcNow.ToString("O")
+  dirtyAllowed = [bool]$AllowDirty
+}
+$provenancePath = Join-Path $OutDir "phonote-backend.build.json"
+$provenance | ConvertTo-Json | Set-Content $provenancePath -Encoding UTF8
 $info = Get-Item (Join-Path $OutDir "phonote-backend.exe")
 "backend exe: $($info.Length) bytes -> $($info.FullName)"
+"backend provenance: $provenancePath"
