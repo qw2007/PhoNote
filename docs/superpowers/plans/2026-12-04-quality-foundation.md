@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Preserve `/notes/api/*`, SQLite data, Electron IPC names, and the plugin registry contract.
-- Keep Python support at `>=3.11` and Node support at `>=20`.
+- Keep Python support at `>=3.11` and Node support at `>=22.12`, matching the Electron 45 build toolchain.
 - Keep the standalone backend sidecar build available for Windows.
 - Do not introduce a frontend framework or a Markdown runtime dependency.
 

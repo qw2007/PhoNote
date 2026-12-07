@@ -121,7 +121,7 @@ AI 生成的"总结"把你原来的结构冲掉。PhoNote 的做法是：
 
 ## 自己构建
 
-需要 Node ≥ 20 与（仅构建后端时）Python ≥ 3.11。
+需要 Node ≥ 22.12 与（仅构建后端时）Python ≥ 3.11。Electron 45 的构建工具链依赖这一 Node 版本。
 
 ```powershell
 # 1) 依赖（Electron 二进制走镜像；npm 11 会拦 postinstall，补一步 install.js）
@@ -150,6 +150,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-backend.ps1
 $env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-builder-binaries/"
 npm run installer
 ```
+
+Electron 与 electron-builder 版本已固定，构建链中的 `cross-spawn` 与 `tar` 通过 npm overrides 锁定到修复版本。运行时依赖审计可用 `npm audit --omit=dev` 检查。
 
 内置后端由 `scripts/build-backend.ps1` 用 PyInstaller 打进 `backend/bin/phonote-backend.exe`
 ，并同时写出 `backend/bin/phonote-backend.build.json`，记录 DRiver-api commit、平台版本、插件版本与构建时间。

@@ -15,7 +15,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.12"
 
       # 只跑不需要 Electron 二进制的东西：装依赖会触发 electron 的 postinstall（从 GitHub
       # Releases 拉 100MB 运行时），在 CI 里既慢又容易受网络影响，所以这里不装 node_modules。
@@ -37,6 +37,15 @@ jobs:
               if (!pkg[key]) throw new Error(`package.json 缺少 ${key}`);
             }
             if (!pkg.scripts.installer) throw new Error("缺少 npm run installer");
+            if (pkg.devDependencies.electron !== "45.6.1") {
+              throw new Error("Electron 版本必须固定为 45.6.1");
+            }
+            if (pkg.devDependencies["electron-builder"] !== "26.18.0") {
+              throw new Error("electron-builder 版本必须固定为 26.18.0");
+            }
+            if (pkg.overrides?.["cross-spawn"] !== "7.1.1" || pkg.overrides?.tar !== "8.1.4") {
+              throw new Error("构建链安全 overrides 不完整");
+            }
             const b = pkg.build;
             if (b.appId !== "com.qw2007.phonote") throw new Error("appId 被改了");
             if (b.productName !== "PhoNote") throw new Error("productName 被改了");

@@ -12,8 +12,8 @@
     "installer": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^26.18.0"
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "com.qw2007.phonote",
@@ -67,5 +67,9 @@
       "installerHeaderIcon": "build/icon.ico",
       "artifactName": "PhoNote-Setup-${version}-${arch}.${ext}"
     }
+  },
+  "overrides": {
+    "cross-spawn": "7.1.1",
+    "tar": "8.1.4"
   }
 }
