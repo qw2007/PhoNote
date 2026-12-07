@@ -37,6 +37,7 @@ jobs:
               if (!pkg[key]) throw new Error(`package.json 缺少 ${key}`);
             }
             if (!pkg.scripts.installer) throw new Error("缺少 npm run installer");
+            if (pkg.engines?.node !== ">=22.12") throw new Error("Node 版本要求必须是 >=22.12");
             if (pkg.devDependencies.electron !== "45.6.1") {
               throw new Error("Electron 版本必须固定为 45.6.1");
             }
