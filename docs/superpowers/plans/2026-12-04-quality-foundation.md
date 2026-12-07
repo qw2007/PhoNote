@@ -37,12 +37,12 @@
 - Consumes the checked-out DRiver-api repository at `-Platform` or `$env:PHONOTE_PLATFORM`.
 - Produces a verified source checkout and `backend/bin/phonote-backend.build.json` provenance file.
 
-- [ ] Write `scripts/verify-backend-lock.ps1` with a failing mismatch case and a passing current-checkout case.
-- [ ] Run the verifier against the current DRiver-api checkout and observe the expected failure before adding the lock data.
-- [ ] Add the lock manifest with the current repository URL, commit, platform version, plugin version, product version, and Python floor.
-- [ ] Implement validation in the build script, including an explicit `-SkipLockVerification` path for local development and a dirty-tree check for release builds.
-- [ ] Emit provenance beside the generated executable and document the exact build command.
-- [ ] Run the verifier and the PowerShell parser check again.
+- [x] Write `scripts/verify-backend-lock.ps1` with a failing mismatch case and a passing current-checkout case.
+- [x] Run the verifier against the current DRiver-api checkout and observe the expected failure before adding the lock data.
+- [x] Add the lock manifest with the current repository URL, commit, platform version, plugin version, product version, and Python floor.
+- [x] Implement validation in the build script, including an explicit `-SkipLockVerification` path for local development and a dirty-tree check for release builds.
+- [x] Emit provenance beside the generated executable and document the exact build command.
+- [x] Run the verifier and the PowerShell parser check again.
 
 ### Task 2: Declare platform build dependencies
 
@@ -54,10 +54,10 @@
 **Interfaces:**
 - Produces a `build` optional dependency containing PyInstaller.
 
-- [ ] Write a metadata test that fails while the build extra is absent.
-- [ ] Run the test and observe the expected failure.
-- [ ] Add `pyinstaller>=6.11` to the build extra and document `pip install -e ".[build]"`.
-- [ ] Run the metadata test and the full available test suite.
+- [x] Write a metadata test that fails while the build extra is absent.
+- [x] Run the test and observe the expected failure.
+- [x] Add `pyinstaller>=6.11` to the build extra and document `pip install -e ".[build]"`.
+- [x] Run the metadata test and the full available test suite.
 
 ### Task 3: Correct and polish the desktop shell
 
@@ -70,11 +70,11 @@
 **Interfaces:**
 - Preserves existing element IDs and `window.phonote` calls.
 
-- [ ] Write a focused contract check that fails when visible shortcut hints disagree with `DEFAULT_HOTKEY`.
-- [ ] Run it and observe the mismatch.
-- [ ] Update hints to use the actual default and centralize the displayed shortcut label.
-- [ ] Refine tokens, pane hierarchy, focus states, buttons, status treatment, and narrow-window layout in CSS.
-- [ ] Run the contract check and all JavaScript syntax checks.
+- [x] Write a focused contract check that fails when visible shortcut hints disagree with `DEFAULT_HOTKEY`.
+- [x] Run it and observe the mismatch.
+- [x] Update hints to use the actual default and centralize the displayed shortcut label.
+- [x] Refine tokens, pane hierarchy, focus states, buttons, status treatment, and narrow-window layout in CSS.
+- [x] Run the contract check and all JavaScript syntax checks.
 
 ### Task 4: Cross-repository verification
 
@@ -82,7 +82,7 @@
 - Modify: `.github/workflows/ci.yml`
 - Modify: `DRiver-api/.github/workflows/ci.yml`
 
-- [ ] Add a lightweight PhoNote CI job that checks the lock file and backend build script without downloading the Electron runtime.
-- [ ] Add the build metadata test to the DRiver-api CI checks.
-- [ ] Run all local checks that the environment supports and record unavailable tools explicitly.
+- [x] Add a lightweight PhoNote CI job that checks the lock file and backend build script without downloading the Electron runtime.
+- [x] Add the build metadata test to the DRiver-api CI checks. The existing pytest CI step discovers the new test automatically, so no workflow line was needed.
+- [x] Run all local checks that the environment supports and record unavailable tools explicitly.
 
