@@ -55,29 +55,39 @@ if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 
 Push-Location $Platform
 try {
-  & $Python -m PyInstaller `
-    --noconfirm `
-    --clean `
-    --onefile `
-    --name phonote-backend `
-    --paths "$Platform\src" `
-    --hidden-import uvicorn.logging `
-    --hidden-import uvicorn.loops.auto `
-    --hidden-import uvicorn.loops.asyncio `
-    --hidden-import uvicorn.protocols.http.auto `
-    --hidden-import uvicorn.protocols.http.h11_impl `
-    --hidden-import uvicorn.protocols.websockets.auto `
-    --hidden-import uvicorn.lifespan.on `
-    --hidden-import uvicorn.lifespan.off `
-    --hidden-import PIL `
-    --hidden-import PIL.Image `
-    --hidden-import prometheus_client `
-    --collect-submodules driver_platform `
-    --distpath $dist `
-    --workpath $work `
-    --specpath $work `
-    "$Sidecar" 2>&1 | Select-Object -Last 5
-  if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed: $LASTEXITCODE" }
+  $previousErrorActionPreference = $ErrorActionPreference
+  try {
+    # Windows PowerShell promotes native stderr to a terminating error when the
+    # preference is Stop. PyInstaller writes normal progress messages to stderr.
+    $ErrorActionPreference = "Continue"
+    $pyinstallerOutput = & $Python -m PyInstaller `
+      --noconfirm `
+      --clean `
+      --onefile `
+      --name phonote-backend `
+      --paths "$Platform\src" `
+      --hidden-import uvicorn.logging `
+      --hidden-import uvicorn.loops.auto `
+      --hidden-import uvicorn.loops.asyncio `
+      --hidden-import uvicorn.protocols.http.auto `
+      --hidden-import uvicorn.protocols.http.h11_impl `
+      --hidden-import uvicorn.protocols.websockets.auto `
+      --hidden-import uvicorn.lifespan.on `
+      --hidden-import uvicorn.lifespan.off `
+      --hidden-import PIL `
+      --hidden-import PIL.Image `
+      --hidden-import prometheus_client `
+      --collect-submodules driver_platform `
+      --distpath $dist `
+      --workpath $work `
+      --specpath $work `
+      "$Sidecar" 2>&1
+    $pyinstallerExitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+  $pyinstallerOutput | Select-Object -Last 5
+  if ($pyinstallerExitCode -ne 0) { throw "PyInstaller failed: $pyinstallerExitCode" }
 } finally {
   Pop-Location
 }

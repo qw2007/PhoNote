@@ -29,6 +29,9 @@ if ($buildScript -notmatch "verify-backend-lock\.ps1") {
 if ($buildScript -notmatch "phonote-backend\.build\.json") {
   throw "后端构建脚本没有写出构建来源信息"
 }
+if ($buildScript -notmatch "pyinstallerExitCode") {
+  throw "后端构建脚本没有安全处理 PyInstaller 的 stderr"
+}
 
 $packageScript = Get-Content (Join-Path $root "scripts\package.ps1") -Raw
 if ($packageScript -notmatch "phonote-backend\.build\.json") {
