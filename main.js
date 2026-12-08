@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, desktopCapturer, globalShortcut, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, desktopCapturer, globalShortcut, ipcMain, Menu, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
@@ -358,6 +358,8 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  // 使用应用内的工作区栏，隐藏 Electron 默认的 File / Help 菜单。
+  Menu.setApplicationMenu(null);
   const settings = readSettings();
   try {
     await startBackend(settings);

@@ -11,12 +11,15 @@
   </head>
   <body>
     <header class="toolbar">
-      <div class="brand" aria-label="PhoNote">PhoNote</div>
-      <div class="toolbar-group" aria-label="采集与创建">
-        <button id="capture" title="截图热键">截图入缓冲区</button>
-        <button id="new-folder">新建目录</button>
-        <button id="new-note">新建笔记</button>
+      <div class="brand" aria-label="PhoNote">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span class="brand-name">PhoNote</span>
+        <span class="brand-context">Notes workspace</span>
       </div>
+      <div class="toolbar-group toolbar-primary" aria-label="采集">
+        <button id="capture" title="截图热键">截图入缓冲区</button>
+      </div>
+      <div class="workspace-title" aria-label="当前工作区">我的笔记</div>
       <div class="toolbar-group toolbar-group-muted" aria-label="笔记操作">
         <button id="rename">改名</button>
         <button id="delete">删除</button>
@@ -35,15 +38,26 @@
 
     <main class="layout">
       <section class="col col-left">
-        <div class="pane" id="pane-tree">
-          <h2>文件树</h2>
+        <div class="pane pane-explorer" id="pane-tree">
+          <div class="pane-heading">
+            <div>
+              <span class="pane-kicker">EXPLORER</span>
+              <h2>文件树</h2>
+            </div>
+            <div class="pane-actions" aria-label="新建">
+              <button id="new-folder" class="icon-button" title="新建目录" aria-label="新建目录">＋</button>
+              <button id="new-note" class="icon-button" title="新建笔记" aria-label="新建笔记">✎</button>
+            </div>
+          </div>
           <div id="tree" class="tree"></div>
         </div>
         <div class="pane" id="pane-buffer">
-          <h2>
-            图片区（缓冲区）
-            <span id="buffer-count" class="count"></span>
-          </h2>
+          <div class="pane-heading">
+            <div>
+              <span class="pane-kicker">INBOX</span>
+              <h2>图片区（缓冲区） <span id="buffer-count" class="count"></span></h2>
+            </div>
+          </div>
           <div class="buffer-actions">
             <input id="title" type="text" placeholder="新笔记标题（取选中的图片）" />
             <button id="compose">组成笔记</button>
@@ -54,7 +68,13 @@
 
       <section class="col col-center">
         <div class="pane" id="pane-note">
-          <h2>现有笔记区</h2>
+          <div class="pane-heading note-heading">
+            <div>
+              <span class="pane-kicker">EDITOR</span>
+              <h2>现有笔记区</h2>
+            </div>
+            <span class="editor-state">Markdown</span>
+          </div>
           <div id="note-empty" class="empty">在左边选一篇笔记</div>
           <div id="note" class="note hidden">
             <h3 id="note-title"></h3>
@@ -68,7 +88,13 @@
           </div>
         </div>
         <div class="pane" id="pane-discuss">
-          <h2>讨论区</h2>
+          <div class="pane-heading">
+            <div>
+              <span class="pane-kicker">AI COPILOT</span>
+              <h2>讨论区</h2>
+            </div>
+            <span class="ai-state"><span class="status-dot"></span>Ready</span>
+          </div>
           <div id="discuss" class="discuss">
             <p class="empty">选一篇笔记后，可以在这里让 AI 总结，或直接提问。</p>
           </div>
@@ -92,7 +118,12 @@
 
       <section class="col col-right">
         <div class="pane" id="pane-annotations">
-          <h2>批注区</h2>
+          <div class="pane-heading">
+            <div>
+              <span class="pane-kicker">INSPECTOR</span>
+              <h2>批注区</h2>
+            </div>
+          </div>
           <form id="annotation-form" class="annotation-form">
             <select id="annotation-kind">
               <option value="note">整篇</option>
