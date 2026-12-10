@@ -93,24 +93,33 @@
               <span class="pane-kicker">AI COPILOT</span>
               <h2>讨论区</h2>
             </div>
-            <span class="ai-state"><span class="status-dot"></span>Ready</span>
+            <div class="assistant-tools">
+              <select id="assistant-mode" aria-label="选择讨论助手"></select>
+              <button id="assistant-settings" type="button">配置</button>
+            </div>
           </div>
           <div id="discuss" class="discuss">
             <p class="empty">选一篇笔记后，可以在这里让 AI 总结，或直接提问。</p>
           </div>
-          <div class="discuss-input">
-            <textarea id="discuss-input" rows="2" placeholder="问点什么，或让它改笔记……"></textarea>
+          <div id="assistant-composer" class="discuss-input">
+            <div class="context-row">
+              <label>随附正文
+                <select id="context-text">
+                  <option value="none">不附正文</option>
+                  <option value="selection">选中的正文</option>
+                  <option value="full">整篇正文</option>
+                </select>
+              </label>
+              <span id="context-count" class="hint" aria-live="polite"></span>
+            </div>
+            <textarea id="discuss-input" rows="2" aria-label="问题或总结要求" placeholder="这道题为什么这样推导？" maxlength="4000"></textarea>
             <div class="discuss-actions">
               <button id="discuss-send" type="button">发送</button>
               <button id="discuss-summarize" type="button">让 AI 总结</button>
-            </div>
-          </div>
-          <div id="patch-preview" class="patch hidden">
-            <p id="patch-summary" class="patch-summary"></p>
-            <ul id="patch-edits" class="patch-edits"></ul>
-            <div class="patch-actions">
-              <button id="patch-apply" type="button">套用补丁</button>
-              <button id="patch-discard" type="button" class="secondary">丢弃</button>
+              <button id="assistant-copy-image" type="button" title="在上方笔记中勾选一张截图">复制截图</button>
+              <button id="assistant-web" type="button">应用内打开（试用）</button>
+              <button id="assistant-browser" type="button">浏览器打开</button>
+              <button id="reply-import" type="button">导入回复</button>
             </div>
           </div>
         </div>
@@ -144,6 +153,28 @@
       </section>
     </main>
 
+    <dialog id="reply-dialog" aria-labelledby="reply-heading">
+      <h2 id="reply-heading">导入回复</h2>
+      <p id="reply-note" class="hint"></p>
+      <div id="reply-entry">
+        <label>模型回复
+          <textarea id="reply-input" rows="7" maxlength="100000" placeholder="在此粘贴完整回复"></textarea>
+        </label>
+        <button id="reply-preview" type="button">预览回复</button>
+      </div>
+      <div id="patch-preview" class="patch" hidden>
+        <p id="patch-summary" class="patch-summary"></p>
+        <ul id="patch-edits" class="patch-edits"></ul>
+        <div class="patch-actions">
+          <button id="reply-save" type="button">存为讨论</button>
+          <button id="reply-append" type="button">追加到笔记</button>
+          <button id="patch-apply" type="button">套用修改</button>
+        </div>
+      </div>
+      <p id="reply-status" role="status" class="hint"></p>
+      <div class="dialog-actions"><button id="patch-discard" type="button" class="secondary">关闭</button></div>
+    </dialog>
+
     <dialog id="settings-dialog">
       <form id="settings-form" method="dialog">
         <h2>设置</h2>
@@ -152,9 +183,10 @@
           <input id="cfg-base" type="text" placeholder="http://127.0.0.1:8000" />
         </label>
         <label>
-          API Key（需要 notes_read / notes_write 作用域）
+          平台 API Key（留空保留已保存的密钥）
           <input id="cfg-key" type="password" autocomplete="off" />
         </label>
+        <label class="row"><input id="cfg-key-remove" type="checkbox" />移除已保存的平台密钥</label>
         <label>
           笔记目录（与平台的 DRIVER_NOTES_DIR 一致）
           <input id="cfg-dir" type="text" />
@@ -186,26 +218,19 @@
         </label>
         <p id="lan-url" class="hint"></p>
         <label>
-          AI 模式
-          <select id="cfg-ai-mode">
-            <option value="off">off（不用 AI）</option>
-            <option value="openai">openai（OpenAI 兼容接口）</option>
-            <option value="anthropic">anthropic（Claude）</option>
-            <option value="manual">manual（复制粘贴，不联网）</option>
-          </select>
+          讨论助手
+          <select id="cfg-ai-mode"></select>
         </label>
-        <label>
-          AI Base URL（留空用官方地址）
-          <input id="cfg-ai-base" type="text" placeholder="https://api.openai.com/v1" />
-        </label>
-        <label>
-          AI API Key（存在本机设置里，重启内置后端才生效）
-          <input id="cfg-ai-key" type="password" autocomplete="off" />
-        </label>
-        <label>
-          AI 模型（留空用默认：gpt-4o-mini / claude-sonnet-4-5）
-          <input id="cfg-ai-model" type="text" />
-        </label>
+        <div id="cfg-ai-profile">
+          <label>服务地址<input id="cfg-ai-base" type="url" /></label>
+          <label>模型 ID 或接入点 ID<input id="cfg-ai-model" type="text" /></label>
+          <label>模型 API Key<input id="cfg-ai-key" type="password" autocomplete="off" /></label>
+          <label class="row"><input id="cfg-ai-remove" type="checkbox" />移除此服务的密钥</label>
+        </div>
+        <p id="cfg-ai-help" class="hint"></p>
+        <button id="cfg-ai-test" type="button">保存设置并测试文字与看图</button>
+        <button id="cfg-clear-session" type="button">清除应用内网页登录状态</button>
+        <p id="cfg-ai-result" class="hint" role="status"></p>
         <p id="server-state" class="hint">本机服务：未启动</p>
         <div class="dialog-actions">
           <button id="cfg-cancel" type="button">取消</button>
@@ -214,6 +239,7 @@
       </form>
     </dialog>
 
+    <script src="assistant.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

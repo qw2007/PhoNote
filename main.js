@@ -1,12 +1,15 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, desktopCapturer, globalShortcut, ipcMain, Menu, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, desktopCapturer, globalShortcut, ipcMain,
+  Menu, nativeImage, safeStorage, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { createWebAssistants, decryptSecret, initialProfiles, migrateSettings, publicSettings,
+  sidecarProfile, updateSettings } = require('./desktop/assistant');
 
 const DEFAULT_HOTKEY = 'Control+Alt+P';
 const THUMBNAIL = { width: 1600, height: 1600 };
@@ -14,7 +17,7 @@ const JPEG_QUALITY = 85;
 
 const DEFAULT_SETTINGS = {
   apiBase: 'http://127.0.0.1:8000',
-  apiKey: '',
+  encryptedApiKey: '',
   notesDir: path.join(app.getPath('home'), 'PhoNote'),
   // 第二台设备 / 投屏场景：只读钥匙只能读，壳里也要把写入口收起来。
   readonly: false,
@@ -26,41 +29,56 @@ const DEFAULT_SETTINGS = {
   hotkey: DEFAULT_HOTKEY,
   // 允许同一 Wi-Fi 下的手机访问手机版页面：后端改绑 0.0.0.0（默认只绑 127.0.0.1）。
   lanAccess: false,
-  // AI 设置：直接映射到后端的 DRIVER_NOTES_LLM*，改完会自动重启本机服务。
   aiMode: 'off',
-  aiBaseUrl: '',
-  aiApiKey: '',
-  aiModel: '',
 };
 
 let mainWindow = null;
+const workspacePage = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
+const assistants = createWebAssistants({ BrowserWindow, session, shell }, () => mainWindow);
 
 function settingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
 }
 
-function readSettings() {
+let activeSettings = { ...DEFAULT_SETTINGS, aiProfiles: initialProfiles() };
+async function loadSettings() {
+  const defaults = { ...DEFAULT_SETTINGS, aiProfiles: initialProfiles() };
+  let raw;
   try {
-    const raw = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
-    return {
-      ...DEFAULT_SETTINGS,
-      ...raw,
-      readonly: raw.readonly === true,
-      useTemplate: raw.useTemplate !== false,
-      lanAccess: raw.lanAccess === true,
-    };
+    raw = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
   } catch (error) {
-    return { ...DEFAULT_SETTINGS };
+    if (error.code === 'ENOENT') return defaults;
+    return { ...defaults, settingsWarning: '无法读取 settings.json，已使用默认设置。请修复或移走原配置后再保存。' };
+  }
+  try {
+    if (!raw.aiProfiles) {
+      raw = await migrateSettings(raw, safeStorage);
+      persistSettings(raw);
+    }
+    const values = { ...defaults };
+    for (const key of Object.keys(defaults)) {
+      if (key !== 'aiProfiles' && typeof raw[key] === typeof defaults[key]) values[key] = raw[key];
+    }
+    for (const [mode, profile] of Object.entries(values.aiProfiles)) {
+      const stored = raw.aiProfiles[mode];
+      if (stored && typeof stored === 'object') {
+        for (const field of Object.keys(profile)) {
+          if (typeof stored[field] === 'string') profile[field] = stored[field];
+        }
+      }
+    }
+    return values;
+  } catch {
+    return { ...defaults, notesDir: typeof raw?.notesDir === 'string' ? raw.notesDir : defaults.notesDir,
+      settingsWarning: '旧设置尚未迁移。请检查系统凭据存储与配置目录的读写权限后重试。' };
   }
 }
 
-function writeSettings(patch) {
-  const next = { ...readSettings(), ...(patch || {}) };
-  next.readonly = next.readonly === true;
+function persistSettings(next) {
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
-  fs.writeFileSync(settingsPath(), `${JSON.stringify(next, null, 2)}\n`, 'utf8');
-  applyHotkey(next);
-  return next;
+  const temp = `${settingsPath()}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(temp, settingsPath());
 }
 
 // ---------------------------------------------------------------- 内置后端
@@ -102,23 +120,14 @@ async function waitForHealth(base, timeoutMs = 30000) {
   throw last || new Error('backend_timeout: 本地服务启动超时');
 }
 
-function backendArgs(settings, port) {
+function backendArgs(settings, port, profile) {
   const args = ['--port', String(port), '--data-dir', settings.notesDir];
   if (settings.lanAccess === true) {
     args.push('--host', '0.0.0.0');
   }
-  if (settings.aiMode && settings.aiMode !== 'off') {
-    args.push('--ai-mode', settings.aiMode);
-    if (settings.aiBaseUrl) {
-      args.push('--ai-base-url', settings.aiBaseUrl);
-    }
-    if (settings.aiApiKey) {
-      args.push('--ai-api-key', settings.aiApiKey);
-    }
-    if (settings.aiModel) {
-      args.push('--ai-model', settings.aiModel);
-    }
-  }
+  args.push('--ai-mode', profile.mode);
+  if (profile.baseUrl) args.push('--ai-base-url', profile.baseUrl);
+  if (profile.model) args.push('--ai-model', profile.model);
   return args;
 }
 
@@ -145,7 +154,7 @@ function lanAddress() {
 }
 
 function mobileUrl() {
-  const settings = readSettings();
+  const settings = activeSettings;
   if (settings.lanAccess !== true || !backend.port) {
     return null;
   }
@@ -181,7 +190,25 @@ async function startBackend(settings) {
     return backend;
   }
   const port = await pickPort();
-  const child = spawn(exe, backendArgs(settings, port), { windowsHide: true });
+  let profile = sidecarProfile(settings);
+  let credential = '';
+  let credentialError = null;
+  try {
+    credential = await decryptSecret(profile.encryptedKey, safeStorage);
+  } catch (error) {
+    credentialError = error.message;
+    profile = { mode: 'off' };
+  }
+  const child = spawn(exe, backendArgs(settings, port, profile), {
+    windowsHide: true, env: { ...process.env, DRIVER_NOTES_LLM_API_KEY: credential },
+  });
+  child.on('error', () => {
+    if (backend.child === child) {
+      backend.status = 'error';
+      backend.error = '无法启动内置后端';
+      sendServer();
+    }
+  });
   child.stdout.on('data', (chunk) => console.log('[backend]', String(chunk).trim()));
   child.stderr.on('data', (chunk) => console.error('[backend]', String(chunk).trim()));
   child.on('exit', (code) => {
@@ -199,7 +226,7 @@ async function startBackend(settings) {
   backend.port = port;
   backend.base = `http://127.0.0.1:${port}`;
   backend.status = 'starting';
-  backend.error = null;
+  backend.error = credentialError;
   await waitForHealth(backend.base);
   backend.status = 'ready';
   return backend;
@@ -212,7 +239,17 @@ async function stopBackend() {
   backend.port = null;
   backend.status = 'stopped';
   if (child && child.exitCode === null) {
-    child.kill();
+    // PyInstaller one-file uses a launcher plus a child that runs Uvicorn.
+    if (process.platform === 'win32' && child.pid) {
+      await new Promise((resolve) => {
+        const killer = spawn(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
+          ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        killer.once('error', () => { child.kill(); resolve(); });
+        killer.once('close', resolve);
+      });
+    } else {
+      child.kill();
+    }
   }
 }
 
@@ -227,24 +264,28 @@ async function restartBackend(settings) {
   sendServer();
 }
 
-function baseUrl() {
-  const fallback = readSettings().apiBase;
-  return (backend.base || fallback).replace(/\/+$/, '');
+function baseUrl(settings) {
+  if (app.isPackaged && settings.bundleBackend !== false) {
+    if (backend.status !== 'ready' || !backend.base) throw new Error('本机服务尚未就绪，请稍后重试');
+    return backend.base;
+  }
+  return settings.apiBase.replace(/\/+$/, '');
 }
 
 async function rest(method, pathname, payload) {
-  const settings = readSettings();
+  const settings = activeSettings;
+  const base = baseUrl(settings);
   const headers = {};
-  if (settings.apiKey) {
-    headers['X-API-Key'] = settings.apiKey;
+  if (!backend.base && settings.encryptedApiKey) {
+    headers['X-API-Key'] = await decryptSecret(settings.encryptedApiKey, safeStorage);
   }
   if (payload !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
-  const base = baseUrl();
   const response = await fetch(`${base}/notes/api${pathname}`, {
     method,
     headers,
+    redirect: 'error',
     body: payload === undefined ? undefined : JSON.stringify(payload),
   });
   if (!response.ok) {
@@ -290,7 +331,7 @@ async function captureScreen() {
 }
 
 async function captureIntoBuffer() {
-  const settings = readSettings();
+  const settings = activeSettings;
   if (settings.readonly) {
     throw new Error('readonly: 只读模式不能截图入缓冲区');
   }
@@ -348,9 +389,13 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
+  mainWindow.webContents.on('will-navigate', (event) => {
+    if (event.url !== workspacePage) event.preventDefault();
+  });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -360,15 +405,15 @@ function createWindow() {
 app.whenReady().then(async () => {
   // 使用应用内的工作区栏，隐藏 Electron 默认的 File / Help 菜单。
   Menu.setApplicationMenu(null);
-  const settings = readSettings();
   try {
-    await startBackend(settings);
+    activeSettings = await loadSettings();
+    await startBackend(activeSettings);
   } catch (error) {
     backend.status = 'error';
     backend.error = String(error.message || error);
   }
   createWindow();
-  applyHotkey(settings);
+  applyHotkey(activeSettings);
   sendServer();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -389,46 +434,81 @@ app.on('window-all-closed', () => {
   }
 });
 
-ipcMain.handle('phonote:config', () => readSettings());
-ipcMain.handle('phonote:save-config', async (_event, patch) => {
-  const before = readSettings();
-  const next = writeSettings(patch);
-  const keys = ['bundleBackend', 'aiMode', 'aiBaseUrl', 'aiApiKey', 'aiModel', 'notesDir', 'lanAccess'];
-  const changed = keys.some((key) => before[key] !== next[key]);
-  if (changed) {
+function handleWorkspace(channel, handler) {
+  ipcMain.handle(channel, (event, ...args) => {
+    const frame = event.senderFrame;
+    if (!mainWindow || event.sender !== mainWindow.webContents || !frame ||
+        frame !== mainWindow.webContents.mainFrame || frame.url !== workspacePage) {
+      throw new Error('此操作仅限本机笔记工作区');
+    }
+    return handler(event, ...args);
+  });
+}
+
+handleWorkspace('phonote:config', () => publicSettings(activeSettings));
+async function saveConfig(patch) {
+  const before = activeSettings;
+  if (before.settingsWarning) throw new Error(before.settingsWarning);
+  const next = await updateSettings(before, patch, safeStorage);
+  persistSettings(next);
+  activeSettings = next;
+  if (before.hotkey !== next.hotkey || before.readonly !== next.readonly) applyHotkey(next);
+  const keys = ['bundleBackend', 'notesDir', 'lanAccess'];
+  const profileChanged = JSON.stringify(sidecarProfile(before)) !== JSON.stringify(sidecarProfile(next));
+  if (keys.some((key) => before[key] !== next[key]) || (next.bundleBackend && profileChanged)) {
     await restartBackend(next);
   }
-  return next;
+  return publicSettings(next);
+}
+let saving = Promise.resolve();
+handleWorkspace('phonote:save-config', (_event, patch) => {
+  const operation = saving.then(() => saveConfig(patch));
+  saving = operation.catch(() => {});
+  return operation;
 });
-ipcMain.handle('phonote:server-status', () => serverStatus());
-ipcMain.handle('phonote:hotkey-status', () => hotkeyState);
-ipcMain.handle('phonote:rest', (_event, request) =>
+handleWorkspace('phonote:assistant-open', (_event, provider, target) => assistants.open(provider, target));
+handleWorkspace('phonote:assistant-clear', (_event, provider) => assistants.clear(provider));
+handleWorkspace('phonote:server-status', () => serverStatus());
+handleWorkspace('phonote:hotkey-status', () => hotkeyState);
+handleWorkspace('phonote:rest', (_event, request) =>
   rest(request.method || 'GET', request.path, request.body),
 );
-ipcMain.handle('phonote:capture', () => captureIntoBuffer());
-ipcMain.handle('phonote:pick-folder', async () => {
+handleWorkspace('phonote:capture', () => captureIntoBuffer());
+handleWorkspace('phonote:pick-folder', async () => {
   const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
   return result.canceled ? null : result.filePaths[0];
 });
 
-ipcMain.handle('phonote:image', async (_event, captureId) => {
-  const settings = readSettings();
+async function readCapture(captureId) {
+  const settings = activeSettings;
+  const base = baseUrl(settings);
   const id = String(captureId || '');
   if (!id) {
     return null;
   }
-  const headers = settings.apiKey ? { 'X-API-Key': settings.apiKey } : {};
-  const response = await fetch(`${baseUrl()}/notes/api/captures/${encodeURIComponent(id)}/image`, { headers });
+  const headers = !backend.base && settings.encryptedApiKey
+    ? { 'X-API-Key': await decryptSecret(settings.encryptedApiKey, safeStorage) } : {};
+  const response = await fetch(`${base}/notes/api/captures/${encodeURIComponent(id)}/image`,
+    { headers, redirect: 'error' });
   if (!response.ok) {
     return null;
   }
   const buffer = Buffer.from(await response.arrayBuffer());
   const type = response.headers.get('content-type') || 'image/webp';
-  return `data:${type};base64,${buffer.toString('base64')}`;
+  return { buffer, type };
+}
+handleWorkspace('phonote:image', async (_event, captureId) => {
+  const image = await readCapture(captureId);
+  return image ? `data:${image.type};base64,${image.buffer.toString('base64')}` : null;
+});
+handleWorkspace('phonote:copy-png', (_event, bytes) => {
+  const image = nativeImage.createFromBuffer(Buffer.from(bytes));
+  if (image.isEmpty()) throw new Error('无法解码此截图');
+  clipboard.writeImage(image);
 });
 
-ipcMain.handle('phonote:media-url', (_event, image) => {
-  const settings = readSettings();
+handleWorkspace('phonote:media-url', (_event, image) => {
+  const settings = activeSettings;
   const sha = String(image.sha256 || '');
   const mediaType = String(image.media_type || '');
   if (sha.length < 4 || !mediaType.startsWith('image/')) {
@@ -443,8 +523,8 @@ ipcMain.handle('phonote:media-url', (_event, image) => {
   return fs.existsSync(target) ? pathToFileURL(target).href : null;
 });
 
-ipcMain.handle('phonote:open-folder', (_event, folder) => {
-  const settings = readSettings();
+handleWorkspace('phonote:open-folder', (_event, folder) => {
+  const settings = activeSettings;
   const target = folder === 'media' ? path.join(settings.notesDir, 'media') : settings.notesDir;
   shell.openPath(target);
 });

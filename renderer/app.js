@@ -175,7 +175,14 @@ async function loadBuffer() {
 // ---------------------------------------------------------------- 现有笔记区
 
 async function openNote(noteId) {
+  const serial = ++noteLoadSerial;
+  resetAssistant();
+  state.openNote = null;
+  el('note').classList.add('hidden');
+  el('note-empty').classList.remove('hidden');
+  renderAssistant();
   const note = await api('GET', `/notes/${encodeURIComponent(noteId)}`);
+  if (serial !== noteLoadSerial) return;
   state.openNote = note;
   el('note-empty').classList.add('hidden');
   el('note').classList.remove('hidden');
@@ -186,20 +193,16 @@ async function openNote(noteId) {
 
   const images = el('note-images');
   images.replaceChildren();
-  for (const image of note.images || []) {
+  for (const [index, image] of (note.images || []).entries()) {
     const src = await imageUrl(image);
-    if (!src) {
-      continue;
-    }
-    const img = document.createElement('img');
-    img.src = src;
-    img.alt = '笔记图片';
-    images.append(img);
+    if (serial !== noteLoadSerial) return;
+    if (src) images.append(assistantImage(image.capture_id, src, index));
   }
 
   renderAnnotations(note.annotations || []);
-  clearPatch();
+  renderAssistant();
   await loadDiscuss();
+  if (serial !== noteLoadSerial) return;
   el('tree').querySelectorAll('.node.active').forEach((node) => node.classList.remove('active'));
   const active = el('tree').querySelector(`.node[data-id="${note.id}"]`);
   if (active) {
@@ -214,10 +217,12 @@ async function saveNote() {
     say('先选一篇笔记');
     return;
   }
-  const updated = await api('PATCH', `/notes/${encodeURIComponent(state.openNote.id)}`, {
+  const noteId = state.openNote.id;
+  const updated = await api('PATCH', `/notes/${encodeURIComponent(noteId)}`, {
     body_md: el('note-body').value,
     reason: 'shell-edit',
   });
+  if (state.openNote?.id !== noteId) return;
   state.openNote = { ...state.openNote, ...updated };
   say(`已保存：${updated.name}`);
 }
@@ -379,7 +384,10 @@ async function deleteSelected() {
     return;
   }
   await api('DELETE', `/nodes/${encodeURIComponent(state.openNote.id)}?recursive=false`);
+  ++noteLoadSerial;
   state.openNote = null;
+  resetAssistant();
+  renderAssistant();
   el('note').classList.add('hidden');
   el('note-empty').classList.remove('hidden');
   await loadTree();
@@ -426,7 +434,7 @@ async function captureNow() {
 
 // ---------------------------------------------------------------- 讨论区（P2）
 
-let pendingEdits = [];
+let noteLoadSerial = 0;
 
 function renderMessage(message) {
   const row = document.createElement('div');
@@ -438,6 +446,18 @@ function renderMessage(message) {
   body.className = 'msg-body';
   body.textContent = message.body;
   row.append(who, body);
+  if (message.role === 'assistant' && message.body?.trim() && !isReadonly()) {
+    const review = document.createElement('button');
+    review.className = 'secondary review-message';
+    review.textContent = '整理到笔记';
+    const noteId = state.openNote.id;
+    review.addEventListener('click', () => {
+      if (state.openNote?.id === noteId && !isReadonly()) {
+        openReply({ summary: message.body, edits: [] });
+      }
+    });
+    row.append(review);
+  }
   return row;
 }
 
@@ -446,10 +466,12 @@ async function loadDiscuss() {
     return;
   }
   const box = el('discuss');
+  const serial = noteLoadSerial;
   const messages = await api(
     'GET',
     `/notes/${encodeURIComponent(state.openNote.id)}/messages?limit=50`
   );
+  if (serial !== noteLoadSerial) return;
   if (!messages.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
@@ -459,100 +481,6 @@ async function loadDiscuss() {
   }
   box.replaceChildren(...messages.map(renderMessage));
   box.scrollTop = box.scrollHeight;
-}
-
-function clearPatch() {
-  pendingEdits = [];
-  el('patch-preview').classList.add('hidden');
-  el('patch-edits').replaceChildren();
-  el('patch-summary').textContent = '';
-}
-
-function showOutcome(outcome) {
-  if (!outcome) {
-    return;
-  }
-  if (outcome.mode === 'manual') {
-    // manual 模式不调模型：把上下文包放剪贴板，用户自己贴给网页版。
-    el('patch-summary').textContent = 'manual 模式：上下文已复制，粘给网页版模型再把回复粘贴回来';
-    el('patch-edits').replaceChildren();
-    pendingEdits = [];
-    el('patch-preview').classList.remove('hidden');
-    if (outcome.copy_text) {
-      navigator.clipboard?.writeText(outcome.copy_text).catch(() => undefined);
-    }
-    return;
-  }
-  pendingEdits = Array.isArray(outcome.edits) ? outcome.edits : [];
-  el('patch-summary').textContent = outcome.summary || '（模型没有给出摘要）';
-  const list = el('patch-edits');
-  list.replaceChildren();
-  for (const edit of pendingEdits) {
-    const item = document.createElement('li');
-    const find = edit.find === '' ? '（追加到末尾）' : edit.find;
-    item.textContent = `${find} → ${edit.replace}`;
-    list.append(item);
-  }
-  // 没有补丁就别让「套用」按钮假装有活干。
-  el('patch-apply').disabled = pendingEdits.length === 0 || isReadonly();
-  el('patch-preview').classList.remove('hidden');
-}
-
-async function sendChat() {
-  requireWrite();
-  if (!state.openNote) {
-    say('先选一篇笔记');
-    return;
-  }
-  const input = el('discuss-input');
-  const message = input.value.trim();
-  if (!message) {
-    return;
-  }
-  input.value = '';
-  clearPatch();
-  const outcome = await api('POST', `/notes/${encodeURIComponent(state.openNote.id)}/chat`, {
-    message,
-  });
-  showOutcome(outcome);
-  await loadDiscuss();
-  say(outcome.mode === 'manual' ? 'manual 模式：上下文已复制' : 'AI 已回复');
-}
-
-async function summarizeNote() {
-  requireWrite();
-  if (!state.openNote) {
-    say('先选一篇笔记');
-    return;
-  }
-  clearPatch();
-  const outcome = await api('POST', `/notes/${encodeURIComponent(state.openNote.id)}/summarize`, {
-    instruction: el('discuss-input').value.trim(),
-  });
-  showOutcome(outcome);
-  await loadDiscuss();
-  say(outcome.mode === 'manual' ? 'manual 模式：上下文已复制' : 'AI 已总结');
-}
-
-async function applyPatch() {
-  requireWrite();
-  if (!state.openNote || !pendingEdits.length) {
-    return;
-  }
-  // 一次一条走 /apply：每条都自己判断「锚点唯一」，被跳过的能如实报出来。
-  let applied = 0;
-  let skipped = 0;
-  for (const edit of pendingEdits) {
-    const outcome = await api('POST', `/notes/${encodeURIComponent(state.openNote.id)}/apply`, {
-      find: edit.find,
-      replace: edit.replace,
-    });
-    applied += outcome.applied.length;
-    skipped += outcome.skipped.length;
-  }
-  clearPatch();
-  await openNote(state.openNote.id);
-  say(`补丁已套用 ${applied} 条${skipped ? `，跳过 ${skipped} 条` : ''}`);
 }
 
 // ---------------------------------------------------------------- 设置与只读
@@ -565,15 +493,15 @@ function applyMode() {
   }
   el('annotation-form').querySelector('button').disabled = readonly;
   el('rollback').disabled = readonly;
-  el('discuss-send').disabled = readonly;
-  el('discuss-summarize').disabled = readonly;
-  el('patch-apply').disabled = readonly || pendingEdits.length === 0;
-  el('discuss-input').readOnly = readonly;
+  renderAssistant();
 }
 
-function openSettings() {
+function openSettings(mode) {
   el('cfg-base').value = state.config.apiBase || '';
-  el('cfg-key').value = state.config.apiKey || '';
+  el('cfg-key').value = '';
+  el('cfg-key').placeholder = state.config.hasApiKey ? '已保存，留空保留' : '可选';
+  el('cfg-key-remove').checked = false;
+  el('cfg-key-remove').disabled = !state.config.hasApiKey;
   el('cfg-dir').value = state.config.notesDir || '';
   el('cfg-readonly').checked = Boolean(state.config.readonly);
   el('cfg-template').checked = state.config.useTemplate !== false;
@@ -581,10 +509,8 @@ function openSettings() {
   el('cfg-bundle').checked = state.config.bundleBackend !== false;
   el('cfg-lan').checked = state.config.lanAccess === true;
   showMobileUrl(state.server);
-  el('cfg-ai-mode').value = state.config.aiMode || 'off';
-  el('cfg-ai-base').value = state.config.aiBaseUrl || '';
-  el('cfg-ai-key').value = state.config.aiApiKey || '';
-  el('cfg-ai-model').value = state.config.aiModel || '';
+  populateAssistants(el('cfg-ai-mode'), mode || activeAssistant(), settingsExternal());
+  showProfile();
   el('settings-dialog').showModal();
 }
 
@@ -599,7 +525,7 @@ function showServer(status) {
   }
   showMobileUrl(status);
   if (status.status === 'ready') {
-    target.textContent = `本机服务：已就绪（127.0.0.1:${status.port}）`;
+    target.textContent = `本机服务：已就绪（127.0.0.1:${status.port}）${status.error ? ' · ' + status.error : ''}`;
   } else if (status.status === 'external') {
     target.textContent = '本机服务：使用外部地址（内置后端已关闭）';
   } else if (status.status === 'error') {
@@ -624,30 +550,48 @@ function showMobileUrl(status) {
 
 async function saveSettings(event) {
   event.preventDefault();
+  const test = event.currentTarget.id === 'cfg-ai-test';
+  const previous = state.config;
   const patch = {
     apiBase: el('cfg-base').value.trim(),
-    apiKey: el('cfg-key').value.trim(),
+    apiKey: el('cfg-key-remove').checked ? null : el('cfg-key').value.trim(),
     notesDir: el('cfg-dir').value.trim(),
     readonly: el('cfg-readonly').checked,
     useTemplate: el('cfg-template').checked,
     hotkey: el('cfg-hotkey').value.trim() || 'Control+Alt+P',
     bundleBackend: el('cfg-bundle').checked,
     lanAccess: el('cfg-lan').checked,
-    aiMode: el('cfg-ai-mode').value,
-    aiBaseUrl: el('cfg-ai-base').value.trim(),
-    aiApiKey: el('cfg-ai-key').value.trim(),
-    aiModel: el('cfg-ai-model').value.trim(),
+    ...aiSettingsPatch(),
   };
   state.config = await window.phonote.saveConfig(patch);
+  el('cfg-ai-key').value = '';
+  el('cfg-key').value = '';
   updateShortcutHints();
   state.server = await window.phonote.serverStatus();
   showServer(state.server);
-  el('settings-dialog').close();
+  if (!test) el('settings-dialog').close();
+  if (previous.notesDir !== state.config.notesDir || previous.apiBase !== state.config.apiBase ||
+      previous.bundleBackend !== state.config.bundleBackend || previous.hasApiKey !== state.config.hasApiKey ||
+      (externalAssistant() && patch.apiKey)) {
+    ++noteLoadSerial;
+    state.openNote = null;
+    state.blobs.clear();
+    state.previews.clear();
+    state.selected.clear();
+    el('note').classList.add('hidden');
+    el('note-empty').classList.remove('hidden');
+    resetAssistant();
+  }
+  if (state.openNote) el('note-body').readOnly = isReadonly();
   applyMode();
   state.hotkey = await window.phonote.hotkeyStatus();
   showHotkey(state.hotkey);
   await reload();
   say('设置已保存');
+  if (test) {
+    showProfile();
+    await testAssistant();
+  }
 }
 
 // ---------------------------------------------------------------- 热键录制
@@ -771,9 +715,11 @@ async function boot() {
   applyMode();
   state.server = await window.phonote.serverStatus();
   showServer(state.server);
+  renderAssistant();
   window.phonote.onServer((status) => {
     state.server = status;
     showServer(status);
+    renderAssistant();
   });
 
   el('capture').addEventListener('click', () => captureNow().catch(fail));
@@ -786,18 +732,39 @@ async function boot() {
   el('export').addEventListener('click', () => exportNote().catch(fail));
   el('revisions').addEventListener('click', () => loadRevisions().catch(fail));
   el('rollback').addEventListener('click', () => rollbackLatest().catch(fail));
-  el('settings').addEventListener('click', openSettings);
+  el('settings').addEventListener('click', () => openSettings());
   el('cfg-hotkey-record').addEventListener('click', recordHotkey);
   state.hotkey = await window.phonote.hotkeyStatus();
   showHotkey(state.hotkey);
   el('cfg-cancel').addEventListener('click', () => el('settings-dialog').close());
   el('open-folder').addEventListener('click', () => window.phonote.openFolder('notes'));
   el('annotation-form').addEventListener('submit', addAnnotation);
-  el('discuss-send').addEventListener('click', () => sendChat().catch(fail));
-  el('discuss-summarize').addEventListener('click', () => summarizeNote().catch(fail));
-  el('patch-apply').addEventListener('click', () => applyPatch().catch(fail));
-  el('patch-discard').addEventListener('click', clearPatch);
-  el('settings-form').addEventListener('submit', saveSettings);
+  bindAssistant();
+  async function submitSettings(event) {
+    event.preventDefault();
+    if (savingAssistantSettings || !el('settings-form').reportValidity()) return;
+    savingAssistantSettings = true;
+    el('cfg-cancel').disabled = el('cfg-save').disabled = el('cfg-ai-test').disabled = true;
+    try {
+      await saveSettings(event);
+    } catch (error) {
+      el('cfg-ai-result').textContent = error.message;
+      fail(error);
+    } finally {
+      savingAssistantSettings = false;
+      el('cfg-cancel').disabled = el('cfg-save').disabled = el('cfg-ai-test').disabled = false;
+      renderAssistant();
+    }
+  }
+  el('settings-form').addEventListener('submit', submitSettings);
+  el('cfg-ai-test').addEventListener('click', submitSettings);
+  el('settings-dialog').addEventListener('cancel', (event) => {
+    if (savingAssistantSettings) event.preventDefault();
+  });
+  el('settings-dialog').addEventListener('close', () => {
+    el('cfg-ai-key').value = '';
+    el('cfg-key').value = '';
+  });
 
   window.phonote.onCaptured(async (payload) => {
     try {
@@ -816,7 +783,11 @@ async function boot() {
     state.hotkey && state.hotkey.registered
       ? `${state.hotkey.accelerator} 截图`
       : `热键未生效（${(state.hotkey && state.hotkey.error) || '未知原因'}），可用「截图入缓冲区」按钮`;
-  if (state.server && state.server.status === 'ready') {
+  if (state.config.settingsWarning) {
+    say(state.config.settingsWarning, 'error');
+  } else if (state.server?.error) {
+    say(state.server.error, 'error');
+  } else if (state.server && state.server.status === 'ready') {
     say(`本机服务已就绪（:${state.server.port}）｜${hotkeyText}`);
   } else if (state.server && state.server.status === 'error') {
     say(`本机服务启动失败：${state.server.error || '未知原因'}`);

@@ -19,14 +19,18 @@ jobs:
 
       # 只跑不需要 Electron 二进制的东西：装依赖会触发 electron 的 postinstall（从 GitHub
       # Releases 拉 100MB 运行时），在 CI 里既慢又容易受网络影响，所以这里不装 node_modules。
-      - name: 三个 JS 文件语法检查
+      - name: 桌面与渲染进程语法检查
         run: |
           node --check main.js
           node --check preload.js
           node --check renderer/app.js
+          node --check renderer/assistant.js
+          node --check desktop/assistant.js
 
-      - name: 快捷键契约测试
-        run: node --test renderer/shortcut-contract.test.mjs
+      - name: 桌面助手、快捷键及手机访问测试
+        run: |
+          node --test renderer/*.test.mjs tests/*.test.cjs
+          python3 -m unittest discover -s tests -p 'test_*.py'
 
       - name: package.json 可解析且关键字段齐全
         run: |

@@ -33,9 +33,11 @@ $appDir = Join-Path $out "resources\app"
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $appDir "backend\bin") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $appDir "renderer") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $appDir "desktop") | Out-Null
 
 Copy-Item (Join-Path $root "main.js") $appDir -Force
 Copy-Item (Join-Path $root "preload.js") $appDir -Force
+Copy-Item (Join-Path $root "desktop\*.js") (Join-Path $appDir "desktop") -Force
 Copy-Item (Join-Path $root "renderer\*.js") (Join-Path $appDir "renderer") -Force
 Copy-Item (Join-Path $root "renderer\*.html") (Join-Path $appDir "renderer") -Force
 Copy-Item (Join-Path $root "renderer\*.css") (Join-Path $appDir "renderer") -Force

@@ -2,10 +2,29 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
+async function copyCapture(captureId) {
+  const src = await ipcRenderer.invoke('phonote:image', captureId);
+  if (!src) throw new Error('找不到这张截图');
+  // Chromium decodes the stored WebP; Windows clipboard consumers accept PNG.
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  canvas.getContext('2d').drawImage(image, 0, 0);
+  const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!png) throw new Error('无法复制此截图');
+  await ipcRenderer.invoke('phonote:copy-png', new Uint8Array(await png.arrayBuffer()));
+}
+
 // 只暴露这组方法，不把 ipcRenderer 本体交给页面。
 contextBridge.exposeInMainWorld('phonote', {
   config: () => ipcRenderer.invoke('phonote:config'),
   saveConfig: (patch) => ipcRenderer.invoke('phonote:save-config', patch),
+  openAssistant: (provider, target = 'window') => ipcRenderer.invoke('phonote:assistant-open', provider, target),
+  clearAssistantSession: (provider) => ipcRenderer.invoke('phonote:assistant-clear', provider),
+  copyCapture,
   rest: (request) => ipcRenderer.invoke('phonote:rest', request),
   capture: () => ipcRenderer.invoke('phonote:capture'),
   pickFolder: () => ipcRenderer.invoke('phonote:pick-folder'),
