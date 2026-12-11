@@ -521,6 +521,30 @@ textarea::placeholder {
   font-size: 11px;
 }
 
+.annotation .annotation-locate {
+  width: 100%;
+  padding: 4px 0;
+  text-align: left;
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: inherit;
+  border: 0;
+  background: transparent;
+}
+
+.annotation-locate:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+#annotation-target {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
 .empty,
 .hint {
   color: var(--muted);

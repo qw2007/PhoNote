@@ -11,7 +11,7 @@ function workspace(rest) {
   const element = (id) => {
     if (!elements.has(id)) elements.set(id, {
       classList: { add() {}, remove() {}, toggle() {} },
-      replaceChildren() {},
+      replaceChildren() {}, focus() {},
       addEventListener(name, listener) { handlers[id + ':' + name] = listener; },
     });
     return elements.get(id);
@@ -132,6 +132,40 @@ test('adding an annotation leaves the active body, selection and save timer alon
   assert.equal(ui.label(), '待保存');
   await ui.run('flushNoteEdits()');
   assert.equal(ui.label(), '已保存');
+});
+
+test('image annotations use the canonical rectangle format and reject placeholders', async () => {
+  let submitted;
+  const ui = workspace(async ({ body }) => { submitted = body; return { annotation_id: 'mark', ...body }; });
+  ui.run(`state.openNote.images = [{capture_id:'board'}];
+    beginImageAnnotation('board', {x:0.1,y:0.2,width:0.4,height:0.5});
+    el('annotation-body').value = '分母为什么不能为零？'`);
+  await ui.run('addAnnotation({preventDefault(){}})');
+  assert.deepEqual(JSON.parse(JSON.stringify(submitted.anchor)),
+    { type: 'rect', capture_id: 'board', rect: [0.1, 0.2, 0.4, 0.5] });
+  assert.equal(ui.run("annotationRect({type:'image', note:'旧批注'})"), null);
+  assert.equal(ui.run("annotationRect({type:'rect', rect:[0.9, 0, 0.3, 1]})"), null);
+});
+
+test('a rectangle draft belongs to its note even if the next note has the same capture', async () => {
+  const ui = workspace(async () => { assert.fail('posted an anchor to a different note'); });
+  ui.run(`state.openNote.images = [{capture_id:'shared'}];
+    beginImageAnnotation('shared', {x:0.1,y:0.2,width:0.4,height:0.5});
+    state.openNote = {id:'B', images:[{capture_id:'shared'}]};
+    el('annotation-body').value = '旧图批注'`);
+  await ui.run('addAnnotation({preventDefault(){}})');
+  assert.match(ui.run("el('status').textContent"), /先框选/);
+});
+
+test('text annotations track a moved quote and decline ambiguous matches', () => {
+  const ui = workspace(async () => {});
+  ui.editor.value = '第一步 h≠0，第二步 h≠0。';
+  ui.editor.selectionStart = ui.editor.value.lastIndexOf('h≠0');
+  ui.editor.selectionEnd = ui.editor.selectionStart + 3;
+  ui.run('globalThis.anchor = selectedTextAnchor()');
+  assert.equal(ui.run("anchor.quote"), 'h≠0');
+  assert.equal(ui.run("locateTextAnchor(anchor, '引理。' + el('note-body').value)"), ui.editor.selectionStart + 3);
+  assert.ok(ui.run("locateTextAnchor(anchor, 'h≠0 与 h≠0')") < 0);
 });
 
 test('typing alone saves the latest text after a pause', { timeout: 5000 }, async () => {

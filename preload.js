@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('phonote', {
   copyCapture,
   rest: (request) => ipcRenderer.invoke('phonote:rest', request),
   capture: () => ipcRenderer.invoke('phonote:capture'),
+  displays: () => ipcRenderer.invoke('phonote:displays'),
   pickFolder: () => ipcRenderer.invoke('phonote:pick-folder'),
   image: (captureId) => ipcRenderer.invoke('phonote:image', captureId),
   mediaUrl: (image) => ipcRenderer.invoke('phonote:media-url', image),

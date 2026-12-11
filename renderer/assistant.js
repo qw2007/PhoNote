@@ -66,11 +66,20 @@ function contextText() {
 }
 
 function assistantImage(id, src, index) {
-  const label = document.createElement('label');
-  label.className = 'note-capture';
+  const tile = document.createElement('div');
+  tile.className = 'note-capture';
+  const preview = document.createElement('button');
+  preview.type = 'button';
+  preview.className = 'capture-preview';
+  preview.setAttribute('aria-label', `查看截图 ${index + 1} 大图`);
+  preview.title = '查看大图';
+  preview.addEventListener('click', () => openBoardImage(id).catch(fail));
   const image = document.createElement('img');
   image.src = src;
   image.alt = `笔记截图 ${index + 1}`;
+  preview.append(image);
+  const label = document.createElement('label');
+  label.className = 'capture-choice';
   const choice = document.createElement('input');
   choice.type = 'checkbox';
   choice.value = id;
@@ -82,9 +91,9 @@ function assistantImage(id, src, index) {
     }
     updateContextCount();
   });
-  label.title = '选择要附到本次问题的截图';
-  label.append(image, choice);
-  return label;
+  label.append(choice, '附给 AI');
+  tile.append(preview, label);
+  return tile;
 }
 
 function updateContextCount() {

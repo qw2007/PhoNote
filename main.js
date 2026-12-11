@@ -1,13 +1,14 @@
 'use strict';
 
 const { app, BrowserWindow, clipboard, dialog, desktopCapturer, globalShortcut, ipcMain,
-  Menu, nativeImage, safeStorage, session, shell } = require('electron');
+  Menu, nativeImage, safeStorage, screen, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { matchDisplays, selectCaptureSource } = require('./desktop/displays');
 const { createWebAssistants, decryptSecret, initialProfiles, migrateSettings, publicSettings,
   sidecarProfile, updateSettings } = require('./desktop/assistant');
 
@@ -27,6 +28,7 @@ const DEFAULT_SETTINGS = {
   bundleBackend: true,
   // 截图热键（Electron accelerator 语法）。可 DIY：设置里录制新组合。
   hotkey: DEFAULT_HOTKEY,
+  captureDisplayId: '',
   // 允许同一 Wi-Fi 下的手机访问手机版页面：后端改绑 0.0.0.0（默认只绑 127.0.0.1）。
   lanAccess: false,
   aiMode: 'off',
@@ -321,16 +323,22 @@ async function rest(method, pathname, payload) {
   return type.includes('application/json') ? response.json() : response.text();
 }
 
-async function captureScreen() {
-  const sources = await desktopCapturer.getSources({
-    types: ['screen'],
-    thumbnailSize: THUMBNAIL,
-  });
-  if (sources.length === 0) {
-    throw new Error('no_screen: 没有可截取的屏幕');
-  }
-  const source = sources[0];
+async function listCaptureDisplays() {
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 208, height: 128 } });
+  const primaryId = screen.getPrimaryDisplay().id;
+  return matchDisplays(sources, screen.getAllDisplays()).map(({ source, display }, index) => ({
+    id: display ? String(display.id) : null,
+    label: display?.label || source.name || `屏幕 ${index + 1}`,
+    primary: display?.id === primaryId,
+    preview: source.thumbnail.isEmpty() ? '' : source.thumbnail.toDataURL(),
+  }));
+}
+
+async function captureScreen(chosenId) {
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: THUMBNAIL });
+  const source = selectCaptureSource(sources, screen.getAllDisplays(), screen.getPrimaryDisplay().id, chosenId);
   const image = source.thumbnail;
+  if (image.isEmpty()) throw new Error('屏幕画面为空，请检查显示器连接和录屏权限。');
   const size = image.getSize();
   const jpeg = image.toJPEG(JPEG_QUALITY);
   return {
@@ -347,7 +355,7 @@ async function captureIntoBuffer() {
   if (settings.readonly) {
     throw new Error('readonly: 只读模式不能截图入缓冲区');
   }
-  const shot = await captureScreen();
+  const shot = await captureScreen(settings.captureDisplayId);
   const capture = await rest('POST', '/captures', {
     image_b64: shot.base64,
     source: 'shell',
@@ -434,6 +442,11 @@ app.whenReady().then(async () => {
   createWindow();
   applyHotkey(activeSettings);
   sendServer();
+  screen.on('display-removed', (_event, display) => {
+    if (activeSettings.captureDisplayId === String(display.id) && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('phonote:error', '课件屏幕已断开。请打开设置，重新选择课件屏幕后再截图。');
+    }
+  });
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -471,6 +484,7 @@ function handleWorkspace(channel, handler) {
 }
 
 handleWorkspace('phonote:config', () => publicSettings(activeSettings));
+handleWorkspace('phonote:displays', listCaptureDisplays);
 handleWorkspace('phonote:editor-ready', () => { editorReady = true; });
 handleWorkspace('phonote:finish-close', () => {
   editorReady = false;
@@ -480,6 +494,10 @@ async function saveConfig(patch) {
   const before = activeSettings;
   if (before.settingsWarning) throw new Error(before.settingsWarning);
   const next = await updateSettings(before, patch, safeStorage);
+  if (next.captureDisplayId && next.captureDisplayId !== before.captureDisplayId &&
+      !screen.getAllDisplays().some(display => String(display.id) === next.captureDisplayId)) {
+    throw new Error('课件屏幕已断开，请刷新预览后重新选择。');
+  }
   persistSettings(next);
   activeSettings = next;
   if (before.hotkey !== next.hotkey || before.readonly !== next.readonly) applyHotkey(next);

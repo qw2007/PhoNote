@@ -1,0 +1,29 @@
+#cfg-displays {
+  margin: 0 0 12px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+#cfg-displays legend { padding: 0 4px; }
+.display-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.display-heading label { margin: 0; }
+#cfg-display-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 7px; }
+#cfg-display-options:not(:empty) { margin-top: 8px; }
+label.display-choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.display-choice:has(input:checked) { border-color: var(--accent); }
+.display-choice:has(input:disabled) { cursor: default; opacity: 0.7; }
+.display-choice span { overflow-wrap: anywhere; }
+.display-choice img { grid-column: 1 / -1; width: 100%; height: 72px; object-fit: contain; }
+#cfg-display-status:empty { display: none; }

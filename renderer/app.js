@@ -389,6 +389,7 @@ async function openNote(noteId) {
   }
   if (serial !== noteLoadSerial) return false;
   resetAssistant();
+  if (state.openNote?.id !== note.id) resetAnnotationDraft();
   state.openNote = note;
   el('note-empty').classList.add('hidden');
   el('note').classList.remove('hidden');
@@ -400,6 +401,7 @@ async function openNote(noteId) {
 
   const images = el('note-images');
   images.replaceChildren();
+  updateAnnotationComposer();
   renderAnnotations(note.annotations || []);
   renderAssistant();
   try {
@@ -477,6 +479,88 @@ async function rollbackLatest() {
 
 // ---------------------------------------------------------------- 批注区
 
+let imageAnnotationDraft = null;
+let postingAnnotation = false;
+
+function resetAnnotationDraft() {
+  imageAnnotationDraft = null;
+  el('annotation-kind').value = 'note';
+  el('annotation-body').value = '';
+}
+
+function annotationRect(anchor) {
+  if (anchor?.type !== 'rect' || !Array.isArray(anchor.rect) || anchor.rect.length !== 4 ||
+      !anchor.rect.every(Number.isFinite)) return null;
+  const [x, y, width, height] = anchor.rect;
+  if (x < 0 || y < 0 || x >= 1 || y >= 1 || width <= 0 || height <= 0 ||
+      x + width > 1.000001 || y + height > 1.000001) return null;
+  return { x, y, width, height };
+}
+
+function beginImageAnnotation(captureId, rect) {
+  const note = state.openNote;
+  if (isReadonly() || !note?.images?.some(image => image.capture_id === captureId)) return;
+  const anchor = { type: 'rect', capture_id: captureId, rect: [rect.x, rect.y, rect.width, rect.height] };
+  if (!annotationRect(anchor)) return;
+  imageAnnotationDraft = { noteId: note.id, anchor };
+  el('annotation-kind').value = 'image';
+  if (el('annotation-sidebar').hidden) el('toggle-annotations').click();
+  updateAnnotationComposer();
+  el('annotation-body').focus();
+}
+
+function currentImageAnchor() {
+  if (!imageAnnotationDraft || imageAnnotationDraft.noteId !== state.openNote?.id) return null;
+  const anchor = imageAnnotationDraft.anchor;
+  return state.openNote.images?.some(image => image.capture_id === anchor.capture_id) ? anchor : null;
+}
+
+function selectedTextAnchor() {
+  const editor = el('note-body');
+  const { selectionStart: start, selectionEnd: end, value } = editor;
+  if (start === end || !value.slice(start, end).trim()) return null;
+  return { type: 'text', quote: value.slice(start, end), offset: start,
+    prefix: value.slice(Math.max(0, start - 32), start), suffix: value.slice(end, end + 32) };
+}
+
+function locateTextAnchor(anchor, text) {
+  const { quote, prefix, suffix, offset } = anchor;
+  if (typeof quote !== 'string' || !quote) return -1;
+  // Edits can move a repeated quote. Prefer its neighbours; ambiguity is shown to the reader.
+  const matchesContext = pos => (!prefix || text.endsWith(prefix, pos)) &&
+    (!suffix || text.startsWith(suffix, pos + quote.length));
+  if (Number.isInteger(offset) && offset >= 0 && text.startsWith(quote, offset) && matchesContext(offset)) return offset;
+  let unique = -1;
+  let contextMatch = -1;
+  for (let pos = text.indexOf(quote); pos !== -1; pos = text.indexOf(quote, pos + 1)) {
+    unique = unique === -1 ? pos : -2;
+    if (matchesContext(pos)) contextMatch = contextMatch === -1 ? pos : -2;
+  }
+  return contextMatch >= 0 ? contextMatch : unique;
+}
+
+function updateAnnotationComposer() {
+  const kind = el('annotation-kind').value;
+  const locked = isReadonly() || !state.openNote;
+  for (const id of ['annotation-kind', 'annotation-color', 'annotation-body']) el(id).disabled = locked;
+  el('annotation-submit').disabled = locked || postingAnnotation;
+  const regionButton = el('annotation-region');
+  el('annotation-target').hidden = kind === 'note';
+  regionButton.hidden = kind !== 'image';
+  if (kind === 'image') {
+    const images = state.openNote?.images || [];
+    const anchor = currentImageAnchor();
+    const index = images.findIndex(image => image.capture_id === anchor?.capture_id);
+    el('annotation-anchor').textContent = index >= 0 ? `已选截图 ${index + 1} 的区域` :
+      (images.length ? '先在截图上框出要批注的区域。' : '这篇笔记还没有截图。');
+    regionButton.disabled = locked || !images.length;
+    regionButton.textContent = anchor ? '重新框选' : '框选区域';
+  } else if (kind === 'text') {
+    const quote = selectedTextAnchor()?.quote;
+    el('annotation-anchor').textContent = quote ? `已选「${quote.slice(0, 48)}${quote.length > 48 ? '…' : ''}」` : '先在笔记正文中选中一段文字。';
+  }
+}
+
 function renderAnnotations(annotations) {
   const container = el('annotations');
   container.replaceChildren();
@@ -485,12 +569,19 @@ function renderAnnotations(annotations) {
     return;
   }
   for (const annotation of annotations) {
+    const anchor = annotation.anchor;
+    const rect = annotationRect(anchor);
+    const imageIndex = rect ? (state.openNote?.images || []).findIndex(image => image.capture_id === anchor.capture_id) : -1;
+    const textLink = annotation.kind === 'text' && anchor?.type === 'text' && typeof anchor.quote === 'string' && anchor.quote;
+    const imageLink = annotation.kind === 'image' && imageIndex >= 0;
     const card = document.createElement('div');
     card.className = `annotation ${annotation.color || 'yellow'}`;
     const meta = document.createElement('div');
     meta.className = 'meta';
     const label = document.createElement('span');
-    label.textContent = `${annotation.kind} · ${annotation.created_at}`;
+    const scope = imageLink ? `截图 ${imageIndex + 1} · 定位区域` : textLink ? '文字 · 定位原文' :
+      annotation.kind === 'note' ? '整篇' : '原位置不可定位';
+    label.textContent = `${scope} · ${annotation.created_at}`;
     const remove = document.createElement('button');
     remove.textContent = '删除';
     remove.disabled = isReadonly();
@@ -508,8 +599,24 @@ function renderAnnotations(annotations) {
       }
     });
     meta.append(label, remove);
-    const body = document.createElement('div');
+    const body = document.createElement(imageLink || textLink ? 'button' : 'div');
     body.textContent = annotation.body_md;
+    if (imageLink || textLink) {
+      body.type = 'button';
+      body.className = 'annotation-locate';
+      body.title = imageLink ? '查看截图中标记的区域' : `定位「${anchor.quote}」`;
+      body.addEventListener('click', () => {
+        if (imageLink) {
+          openBoardImage(anchor.capture_id, rect).catch(fail);
+          return;
+        }
+        const editor = el('note-body');
+        const offset = locateTextAnchor(anchor, editor.value);
+        if (offset < 0) { say('正文已修改，无法确定这段原文的位置'); return; }
+        editor.focus();
+        editor.setSelectionRange(offset, offset + anchor.quote.length);
+      });
+    }
     card.append(meta, body);
     container.append(card);
   }
@@ -517,6 +624,8 @@ function renderAnnotations(annotations) {
 
 async function addAnnotation(event) {
   event.preventDefault();
+  if (postingAnnotation) return;
+  let submitted = false;
   try {
     requireWrite();
     if (!state.openNote) {
@@ -529,8 +638,14 @@ async function addAnnotation(event) {
       return;
     }
     const kind = el('annotation-kind').value;
-    const anchor = kind === 'note' ? { type: 'note' } : { type: kind, note: '由壳后续补锚点' };
+    const anchor = kind === 'image' ? currentImageAnchor() : kind === 'text' ? selectedTextAnchor() : { type: 'note' };
+    if (!anchor) {
+      say(kind === 'image' ? '先框选要批注的截图区域' : '先在正文中选中要批注的文字');
+      return;
+    }
     const note = state.openNote;
+    submitted = postingAnnotation = true;
+    el('annotation-submit').disabled = true;
     const annotation = await api('POST', `/notes/${encodeURIComponent(note.id)}/annotations`, {
       kind,
       anchor,
@@ -538,12 +653,18 @@ async function addAnnotation(event) {
       color: el('annotation-color').value,
     });
     if (state.openNote !== note) return;
-    if (el('annotation-body').value.trim() === body) el('annotation-body').value = '';
+    if (el('annotation-body').value.trim() === body && el('annotation-kind').value === kind &&
+        (kind !== 'image' || currentImageAnchor() === anchor)) resetAnnotationDraft();
     note.annotations = [...(note.annotations || []), annotation];
     renderAnnotations(note.annotations);
     say('批注已添加');
   } catch (error) {
     fail(error);
+  } finally {
+    if (submitted) {
+      postingAnnotation = false;
+      updateAnnotationComposer();
+    }
   }
 }
 
@@ -638,6 +759,8 @@ async function deleteSelected() {
   if (state.openNote?.id === target.id) {
     ++noteLoadSerial;
     state.openNote = null;
+    resetAnnotationDraft();
+    updateAnnotationComposer();
     renderSaveState();
     resetAssistant();
     renderAssistant();
@@ -764,7 +887,9 @@ function applyMode() {
   for (const id of ['capture', 'compose', 'save', 'new-folder', 'new-note', 'rename', 'delete']) {
     el(id).disabled = readonly;
   }
-  el('annotation-form').querySelector('button').disabled = readonly;
+  if (!state.openNote) resetAnnotationDraft();
+  updateAnnotationComposer();
+  renderAnnotations(state.openNote?.annotations || []);
   el('rollback').disabled = readonly;
   updateTreeActions();
   renderSaveState();
@@ -787,6 +912,7 @@ function openSettings(mode) {
   populateAssistants(el('cfg-ai-mode'), mode || activeAssistant(), settingsExternal());
   showProfile();
   el('settings-dialog').showModal();
+  openDisplayChoices();
 }
 
 function showServer(status) {
@@ -835,6 +961,7 @@ async function saveSettings(event) {
     readonly: el('cfg-readonly').checked,
     useTemplate: el('cfg-template').checked,
     hotkey: el('cfg-hotkey').value.trim() || 'Control+Alt+P',
+    captureDisplayId: selectedDisplayId(),
     bundleBackend: el('cfg-bundle').checked,
     lanAccess: el('cfg-lan').checked,
     ...aiSettingsPatch(),
@@ -1040,11 +1167,24 @@ async function boot() {
   el('rollback').addEventListener('click', () => rollbackLatest().catch(fail));
   el('settings').addEventListener('click', () => openSettings());
   el('cfg-hotkey-record').addEventListener('click', recordHotkey);
+  el('cfg-refresh-displays').addEventListener('click', refreshDisplayChoices);
+  el('cfg-displays').addEventListener('change', () => { el('cfg-display-status').textContent = ''; });
   state.hotkey = await window.phonote.hotkeyStatus();
   showHotkey(state.hotkey);
   el('cfg-cancel').addEventListener('click', () => el('settings-dialog').close());
   el('open-folder').addEventListener('click', () => window.phonote.openFolder('notes'));
   el('annotation-form').addEventListener('submit', addAnnotation);
+  el('annotation-kind').addEventListener('change', updateAnnotationComposer);
+  for (const event of ['select', 'input']) {
+    el('note-body').addEventListener(event, () => {
+      if (el('annotation-kind').value === 'text') updateAnnotationComposer();
+    });
+  }
+  el('annotation-region').addEventListener('click', () => {
+    const anchor = currentImageAnchor();
+    const captureId = anchor?.capture_id || state.openNote?.images?.[0]?.capture_id;
+    if (captureId && !isReadonly()) openBoardImage(captureId, annotationRect(anchor), true).catch(fail);
+  });
   bindAssistant();
   async function submitSettings(event) {
     event.preventDefault();
@@ -1068,6 +1208,7 @@ async function boot() {
     if (savingAssistantSettings) event.preventDefault();
   });
   el('settings-dialog').addEventListener('close', () => {
+    clearDisplayChoices();
     el('cfg-ai-key').value = '';
     el('cfg-key').value = '';
   });

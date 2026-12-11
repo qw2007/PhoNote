@@ -6,23 +6,88 @@ const os = require('node:os');
 const path = require('node:path');
 const { _electron: electron } = require('playwright-core');
 
+async function chooseDisplay(page) {
+  await page.locator('#settings').click();
+  const displays = page.locator('#cfg-displays');
+  await displays.waitFor();
+  await page.locator('#cfg-refresh-displays').click();
+  await page.waitForFunction(() => !document.querySelector('#cfg-display-status').textContent.includes('正在'));
+  const available = displays.locator('#cfg-display-options input[name=course-display]:enabled');
+  const display = await available.count() ? available.first() : page.locator('#cfg-primary-display');
+  await display.check();
+  const id = await display.inputValue();
+  await page.locator('#cfg-save').click();
+  await page.locator('#settings-dialog').waitFor({ state: 'hidden' });
+  const saved = await page.evaluate(() => window.phonote.config());
+  assert.equal(saved.captureDisplayId, id);
+  return id;
+}
+
+async function checkBoard(page) {
+  const slides = page.locator('#note-images .capture-preview');
+  const viewer = page.locator('#board-viewer');
+  const image = page.locator('#board-image');
+  const attached = page.locator('#note-images input[type=checkbox]').first();
+  await attached.check();
+  assert.equal(await viewer.isVisible(), false);
+  await slides.first().click();
+  await page.locator('#board-frame').waitFor();
+  await page.keyboard.press('ArrowRight');
+  const secondImage = await slides.nth(1).locator('img').getAttribute('src');
+  await page.waitForFunction(src => document.querySelector('#board-image').getAttribute('src') === src, secondImage);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Escape');
+  assert.equal(await attached.isChecked(), true);
+
+  await slides.nth(1).click();
+  await page.locator('#board-frame').waitFor();
+  const fit = await image.boundingBox();
+  await page.locator('#board-zoom-in').click();
+  await page.waitForFunction(width => document.querySelector('#board-image').getBoundingClientRect().width > width, fit.width);
+  await page.locator('#board-select').click();
+  const bounds = await image.boundingBox();
+  const start = { x: bounds.x + bounds.width * 0.42, y: bounds.y + bounds.height * 0.45 };
+  const end = { x: bounds.x + bounds.width * 0.60, y: bounds.y + bounds.height * 0.58 };
+  await page.mouse.move(end.x, end.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x, start.y, { steps: 5 });
+  await page.mouse.up();
+  const comment = '为什么这里可以约掉 h？';
+  await page.locator('#annotation-body').fill(comment);
+  await page.locator('#annotation-form button[type=submit]').click();
+  const card = page.locator('#annotations .annotation').filter({ hasText: comment });
+  await card.locator('.annotation-locate').waitFor();
+  return comment;
+}
+
 async function checkWorkspace(app, notesDir) {
   const page = await app.firstWindow();
   page.setDefaultTimeout(10000);
   await page.locator('#tree [role="tree"]').waitFor();
   const config = await page.evaluate(() => window.phonote.config());
   assert.equal(config.notesDir, notesDir);
+  const displayId = await chooseDisplay(page);
 
-  // Supply a synthetic slide to the actual capture API, keeping the user's screen private.
+  // Use two distinct test slides without recording the user's desktop.
   await page.evaluate(async () => {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 8;
-    await window.phonote.rest({ method: 'POST', path: '/captures', body: {
-      image_b64: canvas.toDataURL().split(',')[1], width: 8, height: 8, source: 'shell',
-    } });
+    canvas.width = 960;
+    canvas.height = 560;
+    const ctx = canvas.getContext('2d');
+    for (const formula of ['f(x) = x²', 'h ≠ 0']) {
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#213147';
+      ctx.font = '40px sans-serif';
+      ctx.fillText(formula, 420, 285);
+      await window.phonote.rest({ method: 'POST', path: '/captures', body: {
+        image_b64: canvas.toDataURL().split(',')[1], width: canvas.width, height: canvas.height, source: 'shell',
+      } });
+    }
   });
   await page.reload();
-  await page.locator('#buffer .tile').waitFor();
+  const tiles = page.locator('#buffer .tile');
+  await tiles.nth(1).waitFor();
 
   async function createNode(button, title) {
     await page.locator(button).click();
@@ -40,11 +105,12 @@ async function checkWorkspace(app, notesDir) {
   await createNode('#new-note', draft);
   await open(draft);
   await page.getByRole('treeitem', { name: course, exact: true }).press('Enter');
-  await page.locator('#buffer .tile').press('Space');
+  await tiles.first().press('Space');
+  await tiles.nth(1).press('Space');
   await page.locator('#title').fill(example);
   await page.locator('#compose').click();
   await open(example);
-  await page.locator('#note-images img').waitFor();
+  await page.locator('#note-images img').nth(1).waitFor();
   const tree = await page.evaluate(() => window.phonote.rest({ method: 'GET', path: '/tree' }));
   assert.equal(tree.length, 1);
   assert.equal(tree[0].name, course);
@@ -70,9 +136,10 @@ async function checkWorkspace(app, notesDir) {
   await annotations.click();
   await annotations.click();
   assert.equal(await comment.inputValue(), '课后复习');
-  await page.locator('#annotation-form button').click();
+  await page.locator('#annotation-form button[type=submit]').click();
   await page.locator('#annotations').getByText('课后复习', { exact: true }).waitFor();
   assert.equal(await editor.inputValue(), text + ' 批注前补写。');
+  const regionComment = await checkBoard(page);
 
   await editor.fill(text + ' 快捷键保存。');
   await editor.press('Control+s');
@@ -89,7 +156,7 @@ async function checkWorkspace(app, notesDir) {
   const lastEdit = text + ' 关窗前补写。';
   const backend = await page.evaluate(() => window.phonote.serverStatus());
   await editor.fill(lastEdit);
-  return { id: tree[0].children.find(node => node.name === example).id, lastEdit, base: backend.base };
+  return { id: tree[0].children.find(node => node.name === example).id, lastEdit, base: backend.base, regionComment, displayId };
 }
 
 async function closeWindow(app) {
@@ -112,7 +179,7 @@ async function main() {
     }));
     const options = { executablePath, args: [`--user-data-dir=${profile}`] };
     app = await electron.launch(options);
-    const { id, lastEdit, base } = await checkWorkspace(app, notesDir);
+    const { id, lastEdit, base, regionComment, displayId } = await checkWorkspace(app, notesDir);
     await closeWindow(app);
     app = null;
     await assert.rejects(fetch(`${base}/health`, { signal: AbortSignal.timeout(2000) }),
@@ -120,11 +187,25 @@ async function main() {
     app = await electron.launch(options);
     const page = await app.firstWindow();
     await page.locator('#tree [role="tree"]').waitFor();
+    assert.equal(await page.evaluate(() => window.phonote.config().then(c => c.captureDisplayId)), displayId);
     const saved = await page.evaluate(id => window.phonote.rest({ method: 'GET', path: '/notes/' + id }), id);
     assert.equal(saved.body_md, lastEdit);
+    const anchor = saved.annotations.find(note => note.body_md === regionComment).anchor;
+    assert.equal(anchor.capture_id, saved.images[1].capture_id);
+    assert.equal(anchor.type, 'rect');
+    [0.42, 0.45, 0.18, 0.13].forEach((value, i) => assert.ok(Math.abs(value - anchor.rect[i]) < 0.015));
+    await page.getByTitle(saved.name, { exact: true }).click();
+    await page.locator('#toggle-annotations').click();
+    await page.locator('#annotations .annotation').filter({ hasText: regionComment }).locator('.annotation-locate').click();
+    await page.locator('#board-mark').waitFor();
+    const photo = await page.locator('#board-image').boundingBox();
+    const mark = await page.locator('#board-mark').boundingBox();
+    assert.ok(Math.abs((mark.x - photo.x) / photo.width - anchor.rect[0]) < 0.01);
+    assert.ok(Math.abs((mark.y - photo.y) / photo.height - anchor.rect[1]) < 0.01);
+    await page.keyboard.press('Escape');
     await closeWindow(app);
     app = null;
-    console.log('通过：课程归档、截图成笔记、切换保存、批注、Ctrl+S、面板偏好、关闭并重开');
+    console.log('通过：课程归档、截图成笔记、保存重开、面板偏好、板书缩放翻页、区域批注定位');
   } finally {
     try {
       if (app) await app.close();

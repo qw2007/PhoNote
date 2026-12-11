@@ -23,11 +23,8 @@ jobs:
         run: |
           node --check main.js
           node --check preload.js
-          node --check renderer/app.js
-          node --check renderer/assistant.js
-          node --check renderer/layout.js
+          for file in renderer/*.js desktop/*.js; do node --check "$file" || exit 1; done
           node --check scripts/check-workspace.cjs
-          node --check desktop/assistant.js
 
       - name: 桌面助手、快捷键及手机访问测试
         run: |

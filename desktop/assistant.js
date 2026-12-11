@@ -80,6 +80,13 @@ function changeKey(previous, supplied, endpointChanged, vault) {
 
 async function updateSettings(previous, patch, vault) {
   const next = { ...previous, aiProfiles: { ...previous.aiProfiles } };
+  if (Object.hasOwn(patch, 'captureDisplayId')) {
+    const id = patch.captureDisplayId;
+    if (typeof id !== 'string' || (id !== '' && (!/^-?\d{1,16}$/.test(id) || id === '-1'))) {
+      throw new Error('课件屏幕选择无效，请刷新后重新选择。');
+    }
+    next.captureDisplayId = id;
+  }
   for (const key of ['notesDir', 'hotkey', 'bundleBackend', 'lanAccess', 'readonly', 'useTemplate']) {
     if (Object.hasOwn(patch, key)) next[key] = patch[key];
   }

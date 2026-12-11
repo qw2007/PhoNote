@@ -9,6 +9,8 @@
     <title>PhoNote</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="tree.css" />
+    <link rel="stylesheet" href="displays.css" />
+    <link rel="stylesheet" href="viewer.css" />
   </head>
   <body>
     <header class="toolbar">
@@ -154,6 +156,10 @@
               <option value="text">选中的文字</option>
               <option value="image">图片区域</option>
             </select>
+            <div id="annotation-target" hidden>
+              <span class="hint" id="annotation-anchor" role="status"></span>
+              <button id="annotation-region" type="button" class="secondary" hidden>框选区域</button>
+            </div>
             <select id="annotation-color">
               <option value="yellow">黄</option>
               <option value="green">绿</option>
@@ -161,12 +167,42 @@
               <option value="red">红</option>
             </select>
             <textarea id="annotation-body" rows="3" placeholder="写一条批注……"></textarea>
-            <button type="submit">添加批注</button>
+            <button id="annotation-submit" type="submit">添加批注</button>
           </form>
           <div id="annotations" class="annotations"></div>
         </div>
       </section>
     </main>
+
+    <dialog id="board-viewer" aria-labelledby="board-title">
+      <header class="board-header">
+        <h2 id="board-title">板书截图</h2>
+        <span id="board-count" aria-live="polite"></span>
+        <button id="board-close" type="button" autofocus>关闭</button>
+      </header>
+      <div id="board-viewport" tabindex="0" aria-label="板书大图">
+        <div class="board-stage">
+          <div id="board-frame" hidden>
+            <img id="board-image" draggable="false" alt="" />
+            <div id="board-mark" hidden></div>
+          </div>
+        </div>
+      </div>
+      <div id="board-status" role="status" hidden></div>
+      <footer class="board-toolbar">
+        <div class="board-controls" role="group" aria-label="翻页">
+          <button type="button" id="board-prev" aria-keyshortcuts="ArrowLeft">上一张</button>
+          <button type="button" id="board-next" aria-keyshortcuts="ArrowRight">下一张</button>
+        </div>
+        <div class="board-controls" role="group" aria-label="缩放">
+          <button type="button" id="board-zoom-out" aria-label="缩小">−</button>
+          <output id="board-scale" aria-label="缩放比例"></output>
+          <button type="button" id="board-zoom-in" aria-label="放大">＋</button>
+          <button type="button" id="board-fit">适应窗口</button>
+        </div>
+        <button type="button" id="board-select" aria-pressed="false">框选批注</button>
+      </footer>
+    </dialog>
 
     <dialog id="reply-dialog" aria-labelledby="reply-heading">
       <h2 id="reply-heading">导入回复</h2>
@@ -223,6 +259,15 @@
           </span>
         </label>
         <p id="hotkey-state" class="hint"></p>
+        <fieldset id="cfg-displays">
+          <legend>课件屏幕</legend>
+          <div class="display-heading">
+            <label class="row"><input type="radio" name="course-display" value="" id="cfg-primary-display" />跟随系统主屏幕</label>
+            <button type="button" class="secondary" id="cfg-refresh-displays">刷新预览</button>
+          </div>
+          <div id="cfg-display-options"></div>
+          <p id="cfg-display-status" class="hint" role="status"></p>
+        </fieldset>
         <label class="row">
           <input id="cfg-bundle" type="checkbox" />
           使用内置后端（打包版自带，勾掉就连下面填的地址）
@@ -255,6 +300,8 @@
     </dialog>
 
     <script src="layout.js"></script>
+    <script src="displays.js"></script>
+    <script src="viewer.js"></script>
     <script src="assistant.js"></script>
     <script src="app.js"></script>
   </body>
