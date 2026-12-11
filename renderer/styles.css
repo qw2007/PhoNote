@@ -61,7 +61,7 @@ button {
   transition: border-color 140ms ease, background 140ms ease, color 140ms ease, transform 140ms ease;
 }
 
-button:hover:not(:disabled) {
+button:where(:not(.tile)):hover:not(:disabled) {
   border-color: var(--accent);
   background: #233039;
   transform: translateY(-1px);
@@ -107,6 +107,7 @@ button.secondary {
 
 .toolbar {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   min-height: 58px;
@@ -150,7 +151,12 @@ button.secondary {
   font-size: 12px;
 }
 
+.mode:empty {
+  display: none;
+}
+
 .status {
+  flex: none;
   margin: 0;
   min-height: 28px;
   padding: 5px 14px;
@@ -319,6 +325,9 @@ textarea::placeholder {
 
 .tile {
   position: relative;
+  display: block;
+  min-height: 0;
+  padding: 0;
   aspect-ratio: 16 / 10;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -724,7 +733,8 @@ dialog hr {
 }
 
 .layout {
-  grid-template-columns: 270px minmax(0, 1fr) 320px;
+  --tree-width: 270px;
+  grid-template-columns: var(--tree-width) minmax(0, 1fr) 320px;
   gap: 1px;
   padding: 0;
   background: var(--line);
@@ -891,12 +901,37 @@ dialog hr {
 
 @media (max-width: 1120px) {
   .layout {
-    grid-template-columns: 240px minmax(0, 1fr) 280px;
+    --tree-width: 240px;
+    grid-template-columns: var(--tree-width) minmax(0, 1fr) 280px;
   }
+}
+
+@media (min-width: 861px) {
+  .layout:has(> .col-right[hidden]) {
+    grid-template-columns: var(--tree-width) minmax(0, 1fr);
+  }
+
+  .col-center:has(> [hidden]) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+#panel-switches button[aria-expanded="true"] {
+  background: rgba(114, 211, 197, 0.12);
+  border-color: rgba(114, 211, 197, 0.48);
+  color: var(--accent-strong);
+}
+
+.panel-close,
+.assistant-tools [data-close-panel] {
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--muted);
 }
 
 @media (max-width: 860px) {
   .layout {
+    flex: none;
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     padding: 8px;
@@ -906,6 +941,15 @@ dialog hr {
   .col {
     gap: 8px;
     background: transparent;
+  }
+
+  .col-left {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-rows: clamp(150px, 24vh, 210px);
+  }
+
+  .col-center:has(> [hidden]) {
+    grid-template-rows: minmax(360px, auto);
   }
 
   .pane {
@@ -919,6 +963,14 @@ dialog hr {
   .brand-context,
   .workspace-title {
     display: none;
+  }
+
+  .buffer-actions {
+    flex-wrap: wrap;
+  }
+
+  .buffer-actions input {
+    flex-basis: 100%;
   }
 }
 

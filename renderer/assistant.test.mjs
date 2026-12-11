@@ -16,7 +16,7 @@ function workspace(rest) {
   const writes = [];
   const state = { config: { aiMode: 'deepseek-web' }, openNote: { id: 'first', body_md: 'save me' } };
   const context = vm.createContext({
-    el, state, api: rest, noteLoadSerial: 1, requireWrite() {}, say() {},
+    el, state, api: rest, noteLoadSerial: 1, requireWrite() {}, say() {}, async flushNoteEdits() {},
     navigator: { clipboard: { writeText: (text) => writes.push(text) } },
   });
   vm.runInContext(assistant, context);

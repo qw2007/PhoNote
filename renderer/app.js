@@ -5,6 +5,7 @@ const el = (id) => document.getElementById(id);
 const state = {
   config: null,
   tree: [],
+  treeSelection: null,
   openNote: null,
   selected: new Set(),
   previews: new Map(),
@@ -59,15 +60,19 @@ function requireWrite() {
 
 // ---------------------------------------------------------------- 文件树
 
+const collapsedFolders = new Set();
+let treeSelectionSerial = 0;
+let treeRequest = 0;
+let treeEdit = null;
+let treeSubmitting = false;
+
 async function loadTree() {
-  state.tree = await api('GET', '/tree');
-  const container = el('tree');
-  container.replaceChildren();
-  if (state.tree.length === 0) {
-    container.append(hint('还没有内容，先新建一个目录'));
-    return;
-  }
-  container.append(renderNodes(state.tree));
+  const request = ++treeRequest;
+  const nodes = await api('GET', '/tree');
+  if (request !== treeRequest) return;
+  state.tree = nodes;
+  if (!findNode(state.treeSelection)) state.treeSelection = null;
+  renderTree();
 }
 
 function hint(text) {
@@ -77,23 +82,45 @@ function hint(text) {
   return node;
 }
 
-function renderNodes(nodes) {
+function renderTree() {
+  const focusId = document.activeElement.closest('#tree [role="treeitem"]')?.dataset.id;
+  const root = { id: '', kind: 'folder', name: '根目录', children: state.tree };
+  const tree = renderNodes([root], true);
+  el('tree').replaceChildren(tree);
+  const selected = treeItem(state.treeSelection) || tree.firstElementChild;
+  selected.tabIndex = 0;
+  if (focusId !== undefined) focusTreeItem(treeItem(focusId) || selected);
+  updateTreeActions();
+}
+
+function renderNodes(nodes, top = false) {
   const list = document.createElement('ul');
+  list.setAttribute('role', top ? 'tree' : 'group');
+  if (top) list.setAttribute('aria-label', '课程笔记');
   for (const node of nodes) {
     const item = document.createElement('li');
-    const button = document.createElement('span');
-    button.className = `node ${node.kind}`;
-    button.textContent = node.kind === 'folder' ? `📁 ${node.name}` : `📝 ${node.name}`;
-    button.title = node.name;
-    button.dataset.id = node.id;
-    button.dataset.kind = node.kind;
-    if (state.openNote && state.openNote.id === node.id) {
-      button.classList.add('active');
-    }
-    button.addEventListener('click', () => selectNode(node));
-    item.append(button);
-    if (node.children && node.children.length > 0) {
-      item.append(renderNodes(node.children));
+    const hasChildren = Boolean(node.children?.length);
+    const selected = node.id === (state.treeSelection || '');
+    item.tabIndex = -1;
+    item.dataset.id = node.id;
+    item.setAttribute('role', 'treeitem');
+    item.setAttribute('aria-label', node.name);
+    item.setAttribute('aria-selected', String(selected));
+    const row = document.createElement('span');
+    row.className = `node ${node.kind}`;
+    row.classList.toggle('active', selected);
+    row.title = node.name;
+    row.dataset.id = node.id;
+    row.dataset.kind = node.kind;
+    const marker = document.createElement('span');
+    marker.className = 'tree-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    row.append(marker, node.name);
+    item.append(row);
+    if (hasChildren) {
+      const expanded = !collapsedFolders.has(node.id);
+      item.setAttribute('aria-expanded', String(expanded));
+      if (expanded) item.append(renderNodes(node.children));
     }
     list.append(item);
   }
@@ -113,12 +140,83 @@ function findNode(id, nodes = state.tree) {
   return null;
 }
 
-async function selectNode(node) {
-  if (node.kind === 'note') {
-    await openNote(node.id);
-    return;
+function treeItem(id) {
+  return el('tree').querySelector(`[role="treeitem"][data-id="${CSS.escape(id || '')}"]`);
+}
+
+function focusTreeItem(item) {
+  if (!item) return;
+  const previous = el('tree').querySelector('[tabindex="0"]');
+  if (previous) previous.tabIndex = -1;
+  item.tabIndex = 0;
+  item.focus();
+}
+
+function parentForCreation() {
+  const selected = findNode(state.treeSelection);
+  return selected?.kind === 'folder' ? selected.id : selected?.parent_id ?? null;
+}
+
+function updateTreeActions() {
+  const canChange = !isReadonly() && Boolean(state.treeSelection);
+  el('rename').disabled = !canChange;
+  el('delete').disabled = !canChange;
+  const destination = findNode(parentForCreation())?.name || '根目录';
+  el('compose').title = `在「${destination}」中组成笔记`;
+}
+
+async function selectNode(node, focus = true) {
+  if (treeEdit && !treeSubmitting) closeTreeEdit();
+  const request = ++treeSelectionSerial;
+  if (node?.kind === 'note') {
+    if (!await openNote(node.id) || request !== treeSelectionSerial) return;
+  } else {
+    say(`选中目录：${node?.name || '根目录'}`);
   }
-  say(`选中目录：${node.name}`);
+  state.treeSelection = node?.id ?? null;
+  for (let parent = node?.parent_id; parent; parent = findNode(parent)?.parent_id) {
+    collapsedFolders.delete(parent);
+  }
+  if (node) collapsedFolders.delete('');
+  renderTree();
+  if (focus) focusTreeItem(treeItem(state.treeSelection));
+}
+
+function toggleFolder(item) {
+  const id = item.dataset.id;
+  if (collapsedFolders.has(id)) collapsedFolders.delete(id);
+  else collapsedFolders.add(id);
+  renderTree();
+  focusTreeItem(treeItem(id));
+}
+
+function treeKey(event) {
+  const item = event.target.closest('[role="treeitem"]');
+  if (!item || event.altKey || event.ctrlKey || event.metaKey) return;
+  const node = findNode(item.dataset.id);
+  const items = Array.from(el('tree').querySelectorAll('[role="treeitem"]'));
+  const index = items.indexOf(item);
+  switch (event.key) {
+    case 'ArrowUp': focusTreeItem(items[index - 1]); break;
+    case 'ArrowDown': focusTreeItem(items[index + 1]); break;
+    case 'Home': focusTreeItem(items[0]); break;
+    case 'End': focusTreeItem(items.at(-1)); break;
+    case 'ArrowRight':
+      if (item.getAttribute('aria-expanded') === 'false') toggleFolder(item);
+      else focusTreeItem(item.querySelector('[role="treeitem"]'));
+      break;
+    case 'ArrowLeft':
+      if (item.getAttribute('aria-expanded') === 'true') toggleFolder(item);
+      else focusTreeItem(item.parentElement.closest('[role="treeitem"]'));
+      break;
+    case 'Enter':
+    case ' ': selectNode(node).catch(fail); break;
+    case 'F2':
+      if (node && !isReadonly()) startTreeEdit('rename', node);
+      break;
+    default: return;
+  }
+  event.preventDefault();
 }
 
 // ---------------------------------------------------------------- 图片区
@@ -145,15 +243,18 @@ async function loadBuffer() {
     container.append(hint(captureHint()));
     return;
   }
-  for (const capture of captures) {
-    const tile = document.createElement('div');
+  for (const [index, capture] of captures.entries()) {
+    const tile = document.createElement('button');
+    tile.type = 'button';
     tile.className = 'tile';
+    tile.setAttribute('aria-label', `选择截图 ${index + 1}，${capture.width} × ${capture.height}`);
+    tile.setAttribute('aria-pressed', String(state.selected.has(capture.capture_id)));
     if (state.selected.has(capture.capture_id)) {
       tile.classList.add('selected');
     }
     tile.title = `${capture.width}×${capture.height} · ${capture.bytes} 字节`;
     const image = document.createElement('img');
-    image.alt = '截图';
+    image.alt = '';
     image.src = (await imageUrl(capture)) || '';
     const badge = document.createElement('span');
     badge.className = 'badge';
@@ -165,8 +266,10 @@ async function loadBuffer() {
       } else {
         state.selected.add(capture.capture_id);
       }
-      tile.classList.toggle('selected');
-      badge.textContent = state.selected.has(capture.capture_id) ? '已选' : '选';
+      const selected = state.selected.has(capture.capture_id);
+      tile.classList.toggle('selected', selected);
+      tile.setAttribute('aria-pressed', String(selected));
+      badge.textContent = selected ? '已选' : '选';
     });
     container.append(tile);
   }
@@ -174,41 +277,143 @@ async function loadBuffer() {
 
 // ---------------------------------------------------------------- 现有笔记区
 
+let saveTimer;
+let pendingSave;
+let saveFailed = false;
+
+function hasNoteEdits() {
+  return Boolean(state.openNote && el('note-body').value !== (state.openNote.body_md || ''));
+}
+
+function showNoteTimestamp(timestamp) {
+  const date = new Date(timestamp);
+  el('note-meta').textContent = timestamp && Number.isFinite(date.getTime())
+    ? `最近保存于 ${date.toLocaleString('zh-CN', { hour12: false })}` : '';
+}
+
+function renderSaveState() {
+  const badge = el('editor-save-state');
+  const dirty = hasNoteEdits();
+  let label = '已保存';
+  if (!state.openNote) label = '';
+  else if (isReadonly()) label = '只读';
+  else if (pendingSave) label = '正在保存…';
+  else if (dirty) label = saveFailed ? '保存失败 · 请重试' : '待保存';
+  if (badge.textContent !== label) badge.textContent = label;
+  badge.classList.toggle('error', dirty && saveFailed);
+}
+
+async function writeNoteEdits() {
+  while (hasNoteEdits()) {
+    requireWrite();
+    const note = state.openNote;
+    const body = el('note-body').value;
+    const updated = await api('PATCH', `/notes/${encodeURIComponent(note.id)}`, {
+      body_md: body, reason: 'shell-edit',
+    });
+    if (state.openNote !== note) return;
+    note.body_md = body;
+    note.updated_at = updated.updated_at;
+    showNoteTimestamp(note.updated_at);
+  }
+}
+
+async function flushNoteEdits() {
+  clearTimeout(saveTimer);
+  if (pendingSave) return pendingSave;
+  if (!hasNoteEdits()) return;
+  saveFailed = false;
+  pendingSave = writeNoteEdits().catch((error) => {
+    saveFailed = true;
+    throw error;
+  }).finally(() => {
+    pendingSave = null;
+    renderSaveState();
+  });
+  renderSaveState();
+  return pendingSave;
+}
+
+function scheduleNoteSave() {
+  clearTimeout(saveTimer);
+  saveFailed = false;
+  renderSaveState();
+  if (hasNoteEdits()) saveTimer = setTimeout(() => flushNoteEdits().catch(fail), 750);
+}
+
+function bindEditor() {
+  el('note-body').addEventListener('input', scheduleNoteSave);
+  window.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+        event.key.toLowerCase() !== 's' || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    if (!isReadonly()) saveNote().catch(fail);
+  });
+  let closing = false;
+  let discard = false;
+  window.addEventListener('beforeunload', (event) => {
+    if (!discard && (pendingSave || hasNoteEdits())) {
+      event.preventDefault();
+      event.returnValue = false;
+    }
+  });
+  return window.phonote.onSaveBeforeClose(async () => {
+    if (closing) return;
+    closing = true;
+    el('note-body').readOnly = true;
+    try {
+      await flushNoteEdits();
+      await window.phonote.finishClose();
+    } catch (error) {
+      fail(error);
+      discard = window.confirm('保存失败。要放弃未保存的正文并关闭窗口吗？点「取消」可继续编辑并重试保存。');
+      if (discard) await window.phonote.finishClose();
+    } finally {
+      closing = false;
+      el('note-body').readOnly = isReadonly();
+    }
+  });
+}
+
 async function openNote(noteId) {
   const serial = ++noteLoadSerial;
+  const editor = el('note-body');
+  editor.readOnly = true;
+  let note;
+  try {
+    await flushNoteEdits();
+    if (serial !== noteLoadSerial) return false;
+    note = await api('GET', `/notes/${encodeURIComponent(noteId)}`);
+  } finally {
+    if (serial === noteLoadSerial) editor.readOnly = isReadonly();
+  }
+  if (serial !== noteLoadSerial) return false;
   resetAssistant();
-  state.openNote = null;
-  el('note').classList.add('hidden');
-  el('note-empty').classList.remove('hidden');
-  renderAssistant();
-  const note = await api('GET', `/notes/${encodeURIComponent(noteId)}`);
-  if (serial !== noteLoadSerial) return;
   state.openNote = note;
   el('note-empty').classList.add('hidden');
   el('note').classList.remove('hidden');
   el('note-title').textContent = note.name;
-  el('note-meta').textContent = `#${note.id} · 更新于 ${note.updated_at}`;
-  el('note-body').value = note.body_md || '';
-  el('note-body').readOnly = isReadonly();
+  showNoteTimestamp(note.updated_at);
+  editor.value = note.body_md || '';
+  saveFailed = false;
+  renderSaveState();
 
   const images = el('note-images');
   images.replaceChildren();
-  for (const [index, image] of (note.images || []).entries()) {
-    const src = await imageUrl(image);
-    if (serial !== noteLoadSerial) return;
-    if (src) images.append(assistantImage(image.capture_id, src, index));
-  }
-
   renderAnnotations(note.annotations || []);
   renderAssistant();
-  await loadDiscuss();
-  if (serial !== noteLoadSerial) return;
-  el('tree').querySelectorAll('.node.active').forEach((node) => node.classList.remove('active'));
-  const active = el('tree').querySelector(`.node[data-id="${note.id}"]`);
-  if (active) {
-    active.classList.add('active');
+  try {
+    for (const [index, image] of (note.images || []).entries()) {
+      const src = await imageUrl(image);
+      if (serial !== noteLoadSerial) return false;
+      if (src) images.append(assistantImage(image.capture_id, src, index));
+    }
+    await loadDiscuss();
+    if (serial === noteLoadSerial) say(`打开笔记：${note.name}`);
+  } catch (error) {
+    if (serial === noteLoadSerial) fail(error);
   }
-  say(`打开笔记：${note.name}`);
+  return serial === noteLoadSerial;
 }
 
 async function saveNote() {
@@ -217,14 +422,9 @@ async function saveNote() {
     say('先选一篇笔记');
     return;
   }
-  const noteId = state.openNote.id;
-  const updated = await api('PATCH', `/notes/${encodeURIComponent(noteId)}`, {
-    body_md: el('note-body').value,
-    reason: 'shell-edit',
-  });
-  if (state.openNote?.id !== noteId) return;
-  state.openNote = { ...state.openNote, ...updated };
-  say(`已保存：${updated.name}`);
+  const note = state.openNote;
+  await flushNoteEdits();
+  if (state.openNote === note) say(`已保存：${note.name}`);
 }
 
 async function loadRevisions() {
@@ -232,7 +432,10 @@ async function loadRevisions() {
     say('先选一篇笔记');
     return;
   }
-  state.revisions = await api('GET', `/notes/${encodeURIComponent(state.openNote.id)}/revisions`);
+  const note = state.openNote;
+  const revisions = await api('GET', `/notes/${encodeURIComponent(note.id)}/revisions`);
+  if (note !== state.openNote) return;
+  state.revisions = revisions;
   if (state.revisions.length === 0) {
     say('这篇笔记还没有历史版本');
     return;
@@ -246,18 +449,30 @@ async function rollbackLatest() {
     say('先选一篇笔记');
     return;
   }
-  await loadRevisions();
-  const latest = state.revisions[0];
-  if (!latest) {
-    return;
+  const note = state.openNote;
+  const serial = noteLoadSerial;
+  const editor = el('note-body');
+  editor.readOnly = true;
+  try {
+    await flushNoteEdits();
+    if (serial !== noteLoadSerial) return;
+    await loadRevisions();
+    if (serial !== noteLoadSerial) return;
+    const latest = state.revisions[0];
+    if (!latest) return;
+    const restored = await api('POST', `/notes/${encodeURIComponent(note.id)}/rollback`, {
+      revision_id: latest.revision_id,
+    });
+    if (note !== state.openNote) return;
+    note.body_md = restored.body_md || '';
+    note.updated_at = restored.updated_at;
+    showNoteTimestamp(note.updated_at);
+    editor.value = note.body_md;
+    renderSaveState();
+    say(`已回滚到版本 ${latest.revision_id}`);
+  } finally {
+    if (serial === noteLoadSerial) editor.readOnly = isReadonly();
   }
-  const restored = await api('POST', `/notes/${encodeURIComponent(state.openNote.id)}/rollback`, {
-    revision_id: latest.revision_id,
-  });
-  el('note-body').value = restored.body_md || '';
-  state.openNote = { ...state.openNote, body_md: restored.body_md };
-  say(`已回滚到版本 ${latest.revision_id}`);
-  await loadRevisions();
 }
 
 // ---------------------------------------------------------------- 批注区
@@ -282,8 +497,11 @@ function renderAnnotations(annotations) {
     remove.addEventListener('click', async () => {
       try {
         requireWrite();
+        const note = state.openNote;
         await api('DELETE', `/annotations/${encodeURIComponent(annotation.annotation_id)}`);
-        await openNote(state.openNote.id);
+        if (state.openNote !== note) return;
+        note.annotations = note.annotations.filter((item) => item.annotation_id !== annotation.annotation_id);
+        renderAnnotations(note.annotations);
         say('批注已删除');
       } catch (error) {
         fail(error);
@@ -312,14 +530,17 @@ async function addAnnotation(event) {
     }
     const kind = el('annotation-kind').value;
     const anchor = kind === 'note' ? { type: 'note' } : { type: kind, note: '由壳后续补锚点' };
-    await api('POST', `/notes/${encodeURIComponent(state.openNote.id)}/annotations`, {
+    const note = state.openNote;
+    const annotation = await api('POST', `/notes/${encodeURIComponent(note.id)}/annotations`, {
       kind,
       anchor,
       body_md: body,
       color: el('annotation-color').value,
     });
-    el('annotation-body').value = '';
-    await openNote(state.openNote.id);
+    if (state.openNote !== note) return;
+    if (el('annotation-body').value.trim() === body) el('annotation-body').value = '';
+    note.annotations = [...(note.annotations || []), annotation];
+    renderAnnotations(note.annotations);
     say('批注已添加');
   } catch (error) {
     fail(error);
@@ -328,69 +549,105 @@ async function addAnnotation(event) {
 
 // ---------------------------------------------------------------- 写操作
 
-async function newFolder() {
+function startTreeEdit(action, target = findNode(state.treeSelection)) {
   requireWrite();
-  const name = window.prompt('新目录名字');
-  if (!name) {
-    return;
-  }
-  await api('POST', '/nodes', { parent_id: null, kind: 'folder', name });
-  await loadTree();
-  say(`已新建目录：${name}`);
+  if (treeSubmitting) return;
+  if (action === 'rename' && !target) return say('先选一个目录或笔记');
+  const parentId = parentForCreation();
+  const folderName = findNode(parentId)?.name || '根目录';
+  treeEdit = { action, target, parentId };
+  const rename = action === 'rename';
+  const kind = action === 'folder' ? '目录' : '笔记';
+  el('tree-edit-label').textContent = rename ? `重命名「${target.name}」` : `在「${folderName}」中新建${kind}`;
+  el('tree-confirm').textContent = rename ? '改名' : '创建';
+  const input = el('tree-name');
+  input.value = rename ? target.name : '';
+  input.placeholder = rename ? '新名称' : `${kind}名称`;
+  input.setCustomValidity('');
+  el('tree-edit').hidden = false;
+  input.focus();
+  input.select();
 }
 
-async function newNode() {
-  requireWrite();
-  const name = window.prompt('新笔记标题');
-  if (!name) {
-    return;
-  }
-  const parent = state.openNote ? state.openNote.parent_id : null;
-  const created = await api('POST', '/nodes', {
-    parent_id: parent,
-    kind: 'note',
-    name,
-    body_md: '',
-    template: state.config.useTemplate === false ? null : 'lecture',
-  });
-  await loadTree();
-  await openNote(created.id);
-  say(`已新建笔记：${name}`);
+function closeTreeEdit() {
+  treeEdit = null;
+  el('tree-edit').hidden = true;
 }
 
-async function renameSelected() {
-  requireWrite();
-  if (!state.openNote) {
-    say('先选一篇笔记');
+async function submitTreeEdit(event) {
+  event.preventDefault();
+  if (!treeEdit || treeSubmitting) return;
+  const { action, target, parentId } = treeEdit;
+  const input = el('tree-name');
+  const name = input.value.trim();
+  if (!name) {
+    input.setCustomValidity('请输入名称');
+    input.reportValidity();
     return;
   }
-  const name = window.prompt('新名字', state.openNote.name);
-  if (!name || name === state.openNote.name) {
-    return;
+  treeSubmitting = true;
+  const form = el('tree-edit');
+  form.inert = true;
+  const serial = treeSelectionSerial;
+  try {
+    requireWrite();
+    let result;
+    if (action === 'rename') {
+      result = name === target.name ? target : await api('PATCH', `/nodes/${encodeURIComponent(target.id)}`, { name });
+      if (result.id === state.openNote?.id) {
+        state.openNote.name = result.name;
+        el('note-title').textContent = result.name;
+      }
+    } else {
+      const body = { parent_id: parentId, kind: action, name };
+      if (action === 'note') {
+        await flushNoteEdits();
+        body.body_md = '';
+        body.template = state.config.useTemplate === false ? null : 'lecture';
+      }
+      result = await api('POST', '/nodes', body);
+    }
+    closeTreeEdit();
+    await loadTree();
+    if (serial !== treeSelectionSerial) return;
+    if (action === 'rename') focusTreeItem(treeItem(result.id));
+    else await selectNode(result);
+    say(action === 'rename' ? `已改名为：${result.name}` : `已创建：${result.name}`);
+  } finally {
+    treeSubmitting = false;
+    form.inert = false;
+    if (treeEdit) input.focus();
   }
-  await api('PATCH', `/nodes/${encodeURIComponent(state.openNote.id)}`, { name });
-  await loadTree();
-  await openNote(state.openNote.id);
-  say(`已改名为：${name}`);
 }
 
 async function deleteSelected() {
   requireWrite();
-  if (!state.openNote) {
-    say('先选一篇笔记');
+  const target = findNode(state.treeSelection);
+  if (!target) {
+    say('先选一个目录或笔记');
     return;
   }
-  if (!window.confirm(`删除「${state.openNote.name}」？图片会留在缓冲区。`)) {
+  if (target.kind === 'folder' && target.children?.length) {
+    say('仅可删除空目录');
     return;
   }
-  await api('DELETE', `/nodes/${encodeURIComponent(state.openNote.id)}?recursive=false`);
-  ++noteLoadSerial;
-  state.openNote = null;
-  resetAssistant();
-  renderAssistant();
-  el('note').classList.add('hidden');
-  el('note-empty').classList.remove('hidden');
+  const detail = target.kind === 'note' ? '图片会留在缓冲区。' : '';
+  if (!window.confirm(`删除「${target.name}」？${detail}`)) return;
+  if (state.openNote?.id === target.id) await flushNoteEdits();
+  await api('DELETE', `/nodes/${encodeURIComponent(target.id)}?recursive=false`);
+  if (state.openNote?.id === target.id) {
+    ++noteLoadSerial;
+    state.openNote = null;
+    renderSaveState();
+    resetAssistant();
+    renderAssistant();
+    renderAnnotations([]);
+    el('note').classList.add('hidden');
+    el('note-empty').classList.remove('hidden');
+  }
+  if (state.treeSelection === target.id) state.treeSelection = target.parent_id;
   await loadTree();
+  if (target.kind === 'note') await loadBuffer();
   say('已删除');
 }
 
@@ -400,18 +657,30 @@ async function composeNote() {
     say('先在图片区选至少一张图');
     return;
   }
-  const title = el('title').value.trim() || `笔记 ${new Date().toLocaleString('zh-CN')}`;
-  const composed = await api('POST', '/notes', {
-    parent_id: null,
-    capture_ids: [...state.selected],
-    title,
-    body_md: '',
-  });
-  state.selected.clear();
-  el('title').value = '';
-  await Promise.all([loadTree(), loadBuffer()]);
-  await openNote(composed.id);
-  say(`已组成笔记：${composed.name}（${(composed.images || []).length} 张图）`);
+  const button = el('compose');
+  if (button.disabled) return;
+  button.disabled = true;
+  const initialTitle = el('title').value;
+  const captureIds = [...state.selected];
+  const parentId = parentForCreation();
+  const serial = treeSelectionSerial;
+  try {
+    await flushNoteEdits();
+    const composed = await api('POST', '/notes', {
+      parent_id: parentId,
+      capture_ids: captureIds,
+      title: initialTitle.trim() || `笔记 ${new Date().toLocaleString('zh-CN')}`,
+      body_md: '',
+    });
+    for (const id of captureIds) state.selected.delete(id);
+    if (el('title').value === initialTitle) el('title').value = '';
+    await Promise.all([loadTree(), loadBuffer()]);
+    if (serial !== treeSelectionSerial) return;
+    await selectNode(composed);
+    say(`已组成笔记：${composed.name}（${(composed.images || []).length} 张图）`);
+  } finally {
+    button.disabled = isReadonly();
+  }
 }
 
 async function exportNote() {
@@ -419,7 +688,10 @@ async function exportNote() {
     say('先选一篇笔记');
     return;
   }
-  const markdown = await api('GET', `/notes/${encodeURIComponent(state.openNote.id)}/export`);
+  const note = state.openNote;
+  await flushNoteEdits();
+  if (state.openNote !== note) return;
+  const markdown = await api('GET', `/notes/${encodeURIComponent(note.id)}/export`);
   await navigator.clipboard.writeText(String(markdown));
   say('Markdown 已复制到剪贴板');
 }
@@ -487,12 +759,15 @@ async function loadDiscuss() {
 
 function applyMode() {
   const readonly = isReadonly();
+  if (readonly) closeTreeEdit();
   el('mode').textContent = readonly ? '只读模式' : '';
   for (const id of ['capture', 'compose', 'save', 'new-folder', 'new-note', 'rename', 'delete']) {
     el(id).disabled = readonly;
   }
   el('annotation-form').querySelector('button').disabled = readonly;
   el('rollback').disabled = readonly;
+  updateTreeActions();
+  renderSaveState();
   renderAssistant();
 }
 
@@ -551,6 +826,7 @@ function showMobileUrl(status) {
 async function saveSettings(event) {
   event.preventDefault();
   const test = event.currentTarget.id === 'cfg-ai-test';
+  await flushNoteEdits();
   const previous = state.config;
   const patch = {
     apiBase: el('cfg-base').value.trim(),
@@ -574,6 +850,10 @@ async function saveSettings(event) {
       previous.bundleBackend !== state.config.bundleBackend || previous.hasApiKey !== state.config.hasApiKey ||
       (externalAssistant() && patch.apiKey)) {
     ++noteLoadSerial;
+    ++treeSelectionSerial;
+    state.treeSelection = null;
+    collapsedFolders.clear();
+    closeTreeEdit();
     state.openNote = null;
     state.blobs.clear();
     state.previews.clear();
@@ -711,6 +991,7 @@ async function reload() {
 
 async function boot() {
   state.config = await window.phonote.config();
+  await bindEditor();
   updateShortcutHints();
   applyMode();
   state.server = await window.phonote.serverStatus();
@@ -725,9 +1006,34 @@ async function boot() {
   el('capture').addEventListener('click', () => captureNow().catch(fail));
   el('compose').addEventListener('click', () => composeNote().catch(fail));
   el('save').addEventListener('click', () => saveNote().catch(fail));
-  el('new-folder').addEventListener('click', () => newFolder().catch(fail));
-  el('new-note').addEventListener('click', () => newNode().catch(fail));
-  el('rename').addEventListener('click', () => renameSelected().catch(fail));
+  el('new-folder').addEventListener('click', () => startTreeEdit('folder'));
+  el('new-note').addEventListener('click', () => startTreeEdit('note'));
+  el('rename').addEventListener('click', () => startTreeEdit('rename'));
+  el('tree').addEventListener('keydown', treeKey);
+  el('tree').addEventListener('click', (event) => {
+    const row = event.target.closest('.node');
+    if (!row) return;
+    const item = row.parentElement;
+    if (event.target.matches('.tree-marker') && item.hasAttribute('aria-expanded')) {
+      toggleFolder(item);
+    } else {
+      selectNode(findNode(item.dataset.id)).catch(fail);
+    }
+  });
+  el('tree-edit').addEventListener('submit', (event) => submitTreeEdit(event).catch(fail));
+  el('tree-name').addEventListener('input', (event) => event.target.setCustomValidity(''));
+  function cancelTreeEdit() {
+    if (treeSubmitting) return;
+    closeTreeEdit();
+    focusTreeItem(treeItem(state.treeSelection));
+  }
+  el('tree-cancel').addEventListener('click', cancelTreeEdit);
+  el('tree-name').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      cancelTreeEdit();
+    }
+  });
   el('delete').addEventListener('click', () => deleteSelected().catch(fail));
   el('export').addEventListener('click', () => exportNote().catch(fail));
   el('revisions').addEventListener('click', () => loadRevisions().catch(fail));
@@ -769,7 +1075,7 @@ async function boot() {
   window.phonote.onCaptured(async (payload) => {
     try {
       state.previews.set(payload.capture.capture_id, payload.preview);
-      await Promise.all([loadTree(), loadBuffer()]);
+      await loadBuffer();
       say(`已截图：${payload.capture.capture_id}`);
     } catch (error) {
       fail(error);

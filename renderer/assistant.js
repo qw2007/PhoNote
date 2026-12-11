@@ -142,6 +142,7 @@ async function chooseAssistant() {
   switchingAssistant = true;
   renderAssistant();
   try {
+    await flushNoteEdits();
     state.config = await window.phonote.saveConfig({ aiMode: next });
     state.server = await window.phonote.serverStatus();
     showServer(state.server);
@@ -305,6 +306,8 @@ async function replyAction(action) {
       await api('POST', path + '/messages', { body: preview.result.summary });
     } else {
       if (el('note-body').value !== preview.expected) throw new Error('正文已变更，请先保存草稿，再重新预览回复。');
+      await flushNoteEdits();
+      if (!valid()) return;
       const edits = action === 'append' ? [{ find: '', replace: preview.result.summary }] : [...preview.result.edits];
       let applied = 0;
       let skipped = 0;

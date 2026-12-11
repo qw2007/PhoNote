@@ -8,6 +8,7 @@
     />
     <title>PhoNote</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="tree.css" />
   </head>
   <body>
     <header class="toolbar">
@@ -23,11 +24,15 @@
       <div class="toolbar-group toolbar-group-muted" aria-label="笔记操作">
         <button id="rename">改名</button>
         <button id="delete">删除</button>
-        <button id="save">保存笔记</button>
+        <button id="save" title="保存笔记（Ctrl+S）" aria-keyshortcuts="Control+S Meta+S">保存笔记</button>
         <button id="export">导出 Markdown</button>
       </div>
       <span class="spacer"></span>
       <span id="mode" class="mode"></span>
+      <div class="toolbar-group toolbar-group-muted" id="panel-switches" role="group" aria-label="工作区面板">
+        <button id="toggle-discuss" type="button" aria-controls="pane-discuss" aria-expanded="false">问 AI</button>
+        <button id="toggle-annotations" type="button" aria-controls="annotation-sidebar" aria-expanded="false">批注</button>
+      </div>
       <div class="toolbar-group toolbar-group-muted" aria-label="应用设置">
         <button id="settings">设置</button>
         <button id="open-folder">打开目录</button>
@@ -49,6 +54,14 @@
               <button id="new-note" class="icon-button" title="新建笔记" aria-label="新建笔记">✎</button>
             </div>
           </div>
+          <form id="tree-edit" class="tree-edit" hidden>
+            <label id="tree-edit-label" for="tree-name"></label>
+            <div class="tree-edit-actions">
+              <input id="tree-name" type="text" required maxlength="200" autocomplete="off" />
+              <button type="submit" id="tree-confirm">创建</button>
+              <button type="button" id="tree-cancel" class="secondary">取消</button>
+            </div>
+          </form>
           <div id="tree" class="tree"></div>
         </div>
         <div class="pane" id="pane-buffer">
@@ -73,7 +86,7 @@
               <span class="pane-kicker">EDITOR</span>
               <h2>现有笔记区</h2>
             </div>
-            <span class="editor-state">Markdown</span>
+            <span class="editor-state" id="editor-save-state" role="status" aria-live="polite"></span>
           </div>
           <div id="note-empty" class="empty">在左边选一篇笔记</div>
           <div id="note" class="note hidden">
@@ -87,15 +100,16 @@
             </div>
           </div>
         </div>
-        <div class="pane" id="pane-discuss">
+        <div class="pane" id="pane-discuss" hidden>
           <div class="pane-heading">
             <div>
               <span class="pane-kicker">AI COPILOT</span>
               <h2>讨论区</h2>
             </div>
             <div class="assistant-tools">
-              <select id="assistant-mode" aria-label="选择讨论助手"></select>
+              <select id="assistant-mode" aria-label="选择讨论助手" data-panel-start></select>
               <button id="assistant-settings" type="button">配置</button>
+              <button type="button" data-close-panel="toggle-discuss" aria-label="收起 AI 讨论">收起</button>
             </div>
           </div>
           <div id="discuss" class="discuss">
@@ -125,16 +139,17 @@
         </div>
       </section>
 
-      <section class="col col-right">
+      <section class="col col-right" id="annotation-sidebar" aria-label="批注" hidden>
         <div class="pane" id="pane-annotations">
           <div class="pane-heading">
             <div>
               <span class="pane-kicker">INSPECTOR</span>
               <h2>批注区</h2>
             </div>
+            <button class="panel-close" type="button" data-close-panel="toggle-annotations" aria-label="收起批注">收起</button>
           </div>
           <form id="annotation-form" class="annotation-form">
-            <select id="annotation-kind">
+            <select id="annotation-kind" aria-label="批注范围" data-panel-start>
               <option value="note">整篇</option>
               <option value="text">选中的文字</option>
               <option value="image">图片区域</option>
@@ -239,6 +254,7 @@
       </form>
     </dialog>
 
+    <script src="layout.js"></script>
     <script src="assistant.js"></script>
     <script src="app.js"></script>
   </body>

@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('phonote', {
   openFolder: (folder) => ipcRenderer.invoke('phonote:open-folder', folder),
   serverStatus: () => ipcRenderer.invoke('phonote:server-status'),
   hotkeyStatus: () => ipcRenderer.invoke('phonote:hotkey-status'),
+  onSaveBeforeClose: (handler) => {
+    ipcRenderer.on('phonote:save-before-close', () => handler());
+    return ipcRenderer.invoke('phonote:editor-ready');
+  },
+  finishClose: () => ipcRenderer.invoke('phonote:finish-close'),
   onServer: (handler) => {
     ipcRenderer.on('phonote:server', (_event, status) => handler(status));
   },

@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS = {
 };
 
 let mainWindow = null;
+let editorReady = false;
 const workspacePage = pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).href;
 const assistants = createWebAssistants({ BrowserWindow, session, shell }, () => mainWindow);
 
@@ -84,6 +85,9 @@ function persistSettings(next) {
 // ---------------------------------------------------------------- 内置后端
 
 const backend = { child: null, port: null, base: null, status: 'stopped', error: null };
+let stoppingBackend = Promise.resolve();
+let quitting = false;
+let shutdownComplete = false;
 
 function backendExe() {
   if (!app.isPackaged) {
@@ -199,6 +203,7 @@ async function startBackend(settings) {
     credentialError = error.message;
     profile = { mode: 'off' };
   }
+  if (quitting) return backend;
   const child = spawn(exe, backendArgs(settings, port, profile), {
     windowsHide: true, env: { ...process.env, DRIVER_NOTES_LLM_API_KEY: credential },
   });
@@ -232,25 +237,32 @@ async function startBackend(settings) {
   return backend;
 }
 
-async function stopBackend() {
+async function terminateBackend(child) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const closed = new Promise((resolve) => child.once('close', resolve));
+  if (process.platform === 'win32') {
+    // PyInstaller one-file uses a launcher plus a child that runs Uvicorn.
+    const code = await new Promise((resolve) => {
+      const killer = spawn(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
+        ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      killer.once('error', () => resolve(-1));
+      killer.once('close', resolve);
+    });
+    if (code !== 0 && child.exitCode === null && child.signalCode === null) child.kill();
+  } else {
+    child.kill();
+  }
+  await closed;
+}
+
+function stopBackend() {
   const child = backend.child;
   backend.child = null;
   backend.base = null;
   backend.port = null;
   backend.status = 'stopped';
-  if (child && child.exitCode === null) {
-    // PyInstaller one-file uses a launcher plus a child that runs Uvicorn.
-    if (process.platform === 'win32' && child.pid) {
-      await new Promise((resolve) => {
-        const killer = spawn(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
-          ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-        killer.once('error', () => { child.kill(); resolve(); });
-        killer.once('close', resolve);
-      });
-    } else {
-      child.kill();
-    }
-  }
+  if (child) stoppingBackend = terminateBackend(child);
+  return stoppingBackend;
 }
 
 async function restartBackend(settings) {
@@ -396,6 +408,13 @@ function createWindow() {
     if (event.url !== workspacePage) event.preventDefault();
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const win = mainWindow;
+  editorReady = false;
+  win.on('close', (event) => {
+    if (!editorReady || win.webContents.isDestroyed() || win.webContents.isCrashed()) return;
+    event.preventDefault();
+    win.webContents.send('phonote:save-before-close');
+  });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -422,10 +441,16 @@ app.whenReady().then(async () => {
   });
 });
 
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
+  if (shutdownComplete) return;
+  event.preventDefault();
+  if (quitting) return;
+  quitting = true;
   globalShortcut.unregisterAll();
-  stopBackend();
-  backend.child = null;
+  stopBackend().catch((error) => console.error('[backend] 退出失败', error)).finally(() => {
+    shutdownComplete = true;
+    app.quit();
+  });
 });
 
 app.on('window-all-closed', () => {
@@ -446,6 +471,11 @@ function handleWorkspace(channel, handler) {
 }
 
 handleWorkspace('phonote:config', () => publicSettings(activeSettings));
+handleWorkspace('phonote:editor-ready', () => { editorReady = true; });
+handleWorkspace('phonote:finish-close', () => {
+  editorReady = false;
+  mainWindow.close();
+});
 async function saveConfig(patch) {
   const before = activeSettings;
   if (before.settingsWarning) throw new Error(before.settingsWarning);
