@@ -88,18 +88,8 @@
   top: var(--sun-y);
   width: var(--sun-size);
   opacity: var(--sun-opacity);
+  background: linear-gradient(var(--sun-top) 12%, var(--sun-base) 108%);
   box-shadow: 0 0 8cqh var(--halo), 0 0 35cqh var(--halo);
-}
-.sun::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(var(--sun-top), var(--sun-top) 12%, var(--sun-base) 108%);
-  mask: linear-gradient(black 50%, transparent 50% 51%, black 51% 56%, transparent 56% 57.2%,
-    black 57.2% 62%, transparent 62% 63.5%, black 63.5% 68%, transparent 68% 69.8%,
-    black 69.8% 74%, transparent 74% 76%, black 76% 80%, transparent 80% 82.2%,
-    black 82.2% 86%, transparent 86% 88.4%, black 88.4% 92%, transparent 92% 94.8%, black 94.8%);
 }
 .moon {
   left: var(--moon-x);
