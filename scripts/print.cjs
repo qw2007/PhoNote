@@ -1,4 +1,4 @@
-// Re-print the two original scenery plates and the Windows icon with npm run art.
+// Print the weather, star field, five lighting studies and the Windows icon with npm run art.
 // The slow part (projecting the mountain faces) never runs in the workspace.
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
@@ -33,72 +33,57 @@ async function print(mark) {
     }
     return n;
   }
-  function grain(amount) {
-    const img = ctx.getImageData(0, 0, width, height);
-    const rgba = img.data;
-    for (let i = 0; i < rgba.length; i += 4) {
-      if (!rgba[i + 3]) continue;
-      const dot = (random() + random() - 1) * amount * Math.min(1, (rgba[i] + 18) / 100);
-      for (let c = 0; c < 3; c++) rgba[i + c] += dot;
-    }
-    ctx.putImageData(img, 0, 0);
-  }
-  const sx = 1810, sy = 432, r = 284;
-  const sky = ctx.createRadialGradient(sx, 635, 70, sx, 635, 1430);
-  for (const [t, color] of [[0, '#ffcd87'], [0.27, '#ff9561'], [0.48, '#e26039'], [0.72, '#8d3930'], [1, '#341e23']]) {
-    sky.addColorStop(t, color);
-  }
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-  const dusk = ctx.createLinearGradient(0, 0, 0, 610);
-  dusk.addColorStop(0, '#221a27bd');
-  dusk.addColorStop(0.7, '#74351a00');
-  dusk.addColorStop(1, '#ffe19c42');
-  ctx.fillStyle = dusk;
-  ctx.fillRect(0, 0, width, height);
-  const clouds = ctx.getImageData(0, 0, width, height);
-  for (let y = 0; y < 740; y++) {
+  const encode = (quality = .89) => canvas.toDataURL('image/webp', quality).split(',')[1];
+  const plates = {};
+  // A neutral mezzotint plate. The sky beneath it can change continuously.
+  const paper = ctx.createImageData(width, height);
+  for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const c = rock(x / 390, y / 57 + 0.3 * noise(x / 230, y / 65), 5);
-      const v = c * 27 + 50 * Math.max(c - 0.18, 0);
+      const v = (random() + random() - 1) * 44 + (c - .05) * 70 + 155 * Math.max(c - .17, 0);
       const i = (x + y * width) * 4;
-      for (let k = 0; k < 3; k++) clouds.data[i + k] += v;
+      paper.data[i] = paper.data[i + 1] = paper.data[i + 2] = 122 + v;
+      paper.data[i + 3] = 255;
     }
   }
-  ctx.putImageData(clouds, 0, 0);
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(sx, sy, r, 0, Math.PI * 2);
-  ctx.clip();
-  const light = ctx.createLinearGradient(0, sy - r, 0, sy + r);
-  light.addColorStop(0, '#fff5c2');
-  light.addColorStop(0.6, '#ffe29b');
-  light.addColorStop(1, '#ffb669');
-  ctx.fillStyle = light;
-  ctx.fillRect(sx - r, sy - r, r * 2, r);
-  for (let i = 0; i < 10; i++) {
-    ctx.fillRect(sx - r, sy + i * 34 + 3 + i * 1.2, r * 2, 31 - i * 1.2);
-  }
-  ctx.restore();
-  // A loose flock over the pass.
-  ctx.fillStyle = '#392125';
-  for (const [x, y, s, a] of [[1320, 310, 1.2, -.22], [1374, 295, 0.72, .1], [1415, 248, .92, .3], [1265, 274, .66, -.3], [1472, 276, .55, .42]]) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(s, s);
-    ctx.rotate(a);
-    ctx.fill(new Path2D('M-18 -7 Q-4 -6 0 0 Q8 -8 20 -7 Q7 -5 1 5 L-1 5 Q-6 -3 -18 -7'));
-    ctx.restore();
-  }
-  grain(32);
-  const encode = () => canvas.toDataURL('image/webp', 0.91).split(',')[1];
-  const sun = encode();
-  ctx.clearRect(0, 0, width, height);
+  ctx.putImageData(paper, 0, 0);
+  plates.weather = encode(.84);
 
-  // Each profile is a hand-drawn skyline. Sweep it towards the viewer, shading
-  // steep facets with the angle of their normals to the setting sun.
-  const ridges = ctx.createImageData(width, height);
-  function ridge(layer, points, shade, rim, rough) {
+  // Stars at several depths, with a thin dust lane across the high pass.
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, width, height);
+  for (let i = 0; i < 4700; i++) {
+    const x = random() * width;
+    const y = i < 2300 ? random() * 740 : (2020 - x) * .63 + (random() + random() - 1) * 290;
+    const r = .46 + 1.65 * random() ** 8;
+    ctx.fillStyle = i % 9 === 0 ? '#ffcb90' : '#d6ebff';
+    ctx.globalAlpha = .2 + .8 * random();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fill();
+    if (r > 1.92 && i % 4 === 0) {
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 10);
+      glow.addColorStop(0, '#fff');
+      glow.addColorStop(.15, '#c3e0ff82');
+      glow.addColorStop(1, '#7cacf600');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - 22, y - 22, 44, 44);
+      ctx.globalAlpha *= .68;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x - .6, y - 9, 1.2, 18);
+      ctx.fillRect(x - 6, y - .5, 12, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+  plates.stars = encode(.94);
+
+  // Project the same peaks only once. Store the slope and depth per pixel
+  // so the light can strike opposite faces at sunrise and at sunset.
+  const sx = 1810;
+  const terrain = new Uint8Array(width * height);
+  const normal = new Float32Array(terrain.length);
+  const depth = new Uint16Array(terrain.length);
+  function ridge(layer, points, rough) {
     const line = new Float32Array(width);
     const zmin = new Int32Array(width).fill(height);
     const salt = layer * 21;
@@ -114,16 +99,14 @@ async function print(mark) {
         const h = base + z * 1.37 - rough * n;
         const y = Math.round(h);
         if (z > 0) {
-          const slope = (h - line[x - 1]) * (x < sx ? -1 : 1);
-          const lit = clamp((slope - 0.27) * 0.58) * clamp(1.3 - z / 138);
-          const haze = 0.21 * z / 260;
-          const tint = Math.min(1, lit + haze + 0.05);
+          const slope = h - line[Math.max(0, x - 1)];
           const first = Math.min(zmin[x], y);
           const last = Math.min(height - 1, Math.max(zmin[x], y));
           for (let py = first; py <= last; py++) {
-            const i = (py * width + x) * 4;
-            for (let k = 0; k < 3; k++) ridges.data[i + k] = mix(shade[k], rim[k], tint);
-            ridges.data[i + 3] = 255;
+            const i = py * width + x;
+            terrain[i] = layer;
+            normal[i] = slope;
+            depth[i] = z;
           }
         }
         line[x] = h;
@@ -131,15 +114,56 @@ async function print(mark) {
       }
     }
   }
-  ridge(1, [[0,410],[810,440],[1140,490],[1520,541],[1590,510],[1820,573],[2030,492],[2130,505],[2520,420]], [218,100,56], [255,163,81], 119);
-  ridge(2, [[0,491],[720,418],[1160,582],[1390,448],[1580,615],[1730,597],[1940,670],[2210,478],[2520,440]], [162,66,47], [239,134,66], 165);
-  ridge(3, [[0,420],[660,641],[1220,607],[1480,686],[1610,668],[1780,725],[2020,561],[2210,350],[2270,369],[2340,301],[2520,419]], [92,42,42], [212,87,44], 187);
-  ridge(4, [[0,290],[370,388],[480,303],[860,499],[960,443],[1300,635],[1420,658],[1820,799],[2130,731],[2520,632]], [47,29,32], [145,59,38], 191);
-  ridge(5, [[0,439],[530,569],[740,661],[1010,782],[1430,892],[1690,817],[1930,711],[2130,697],[2350,520],[2520,481]], [31,24,27], [76,37,32], 111);
-  ridge(6, [[0,447],[730,673],[870,690],[1440,853],[1790,928],[2080,838],[2520,645]], [19,19,20], [28,22,24], 68);
-  ctx.putImageData(ridges, 0, 0);
-  grain(38);
-  const mountains = encode();
+  ridge(1, [[0,410],[810,440],[1140,490],[1520,541],[1590,510],[1820,573],[2030,492],[2130,505],[2520,420]], 119);
+  ridge(2, [[0,491],[720,418],[1160,582],[1390,448],[1580,615],[1730,597],[1940,670],[2210,478],[2520,440]], 165);
+  ridge(3, [[0,420],[660,641],[1220,607],[1480,686],[1610,668],[1780,725],[2020,561],[2210,350],[2270,369],[2340,301],[2520,419]], 187);
+  ridge(4, [[0,290],[370,388],[480,303],[860,499],[960,443],[1300,635],[1420,658],[1820,799],[2130,731],[2520,632]], 191);
+  ridge(5, [[0,439],[530,569],[740,661],[1010,782],[1430,892],[1690,817],[1930,711],[2130,697],[2350,520],[2520,481]], 111);
+  ridge(6, [[0,447],[730,673],[870,690],[1440,853],[1790,928],[2080,838],[2520,645]], 68);
+
+  // Deep shadow and direct light are selected independently for every ridge.
+  // Use the same grain in every print so dragging does not make it shimmer.
+  const grain = Float32Array.from(terrain, () => random() + random() - 1);
+  function expose(name, lightX, colors, contrast) {
+    const palette = colors.map(pair => pair.split(' ').map(s => s.match(/../g).map(v => parseInt(v, 16))));
+    const image = ctx.createImageData(width, height);
+    for (let i = 0; i < terrain.length; i++) {
+      if (!terrain[i]) continue;
+      const [shade, rim] = palette[terrain[i] - 1];
+      const z = depth[i];
+      const direction = Math.max(-1, Math.min(1, (i % width - lightX) / 150));
+      const lit = clamp((normal[i] * direction - .27) * .58) * clamp(1.3 - z / 138);
+      const tint = Math.min(1, lit + .21 * z / 260 + .05);
+      const dot = contrast * grain[i] * Math.min(1, (shade[0] + 20) / 90);
+      for (let k = 0; k < 3; k++) image.data[4 * i + k] = mix(shade[k], rim[k], tint) + dot;
+      image.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    if (name === 'night' || name === 'twilight') {
+      seed = 927;
+      for (const [cx, cy, size] of [[1210, 655, 85], [1500, 677, 64], [1950, 681, 73], [2250, 565, 46]]) {
+        for (let n = 0; n < 39; n++) {
+          const x = cx + (random() + random() - 1) * size * 1.55;
+          const y = cy + (random() - .5) * 14 + Math.sin(x / 28) * 9 - (x - cx) * .27;
+          if (!terrain[Math.floor(x) + Math.floor(y) * width]) continue;
+          const r = random() * 2.1 + .4;
+          ctx.globalAlpha = (.38 + random() * .62) * (name === 'night' ? 1 : .45);
+          ctx.fillStyle = '#ffad53';
+          ctx.shadowColor = '#ff9c35';
+          ctx.shadowBlur = 7;
+          ctx.fillRect(x, y, r * 1.4, r);
+        }
+      }
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 1;
+    }
+    plates[name] = encode();
+  }
+  expose('night', 1840, ['435976 9cb3ca', '293e61 758dac', '1a2a48 566c91', '111d32 344761', '101726 2b384f', '10131c 172436'], 17);
+  expose('twilight', 1810, ['a47475 f6b78c', '724e62 db9275', '47394c a46a64', '272739 63454e', '1b1d29 44333b', '14151d 251e2c'], 23);
+  expose('dawn', 1580, ['d59472 ffe1a8', 'a36561 feb87c', '613f4e eb9062', '352634 995244', '211d2a 5b3b3d', '16161d 32242a'], 36);
+  expose('day', 1760, ['88a7b3 f5f4e5', '5f808f c8dbe0', '38576a 96afbb', '253644 657c84', '182732 405763', '151b23 27323b'], 30);
+  expose('mountains', 1980, ['da6438 ffa351', 'a2422f ef8642', '5c2a2a d4572c', '2f1d20 913b26', '1f181b 4c2520', '131314 1c1618'], 38);
 
   const source = new Image();
   source.src = mark;
@@ -154,7 +178,7 @@ async function print(mark) {
     ctx.drawImage(source, size * .09, size * .09, size * .82, size * .82);
     icons.push({ size, data: canvas.toDataURL().split(',')[1] });
   }
-  return { sun, mountains, icons };
+  return { plates, icons };
 }
 
 function writeIcon(icons) {
@@ -182,8 +206,8 @@ app.whenReady().then(async () => {
   const mark = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(folder, 'mark.svg'), 'base64');
   await window.loadURL('about:blank');
   const art = await window.webContents.executeJavaScript('(' + print.toString() + ')(' + JSON.stringify(mark) + ')');
-  for (const name of ['sun', 'mountains']) {
-    fs.writeFileSync(path.join(folder, name + '.webp'), Buffer.from(art[name], 'base64'));
+  for (const [name, data] of Object.entries(art.plates)) {
+    fs.writeFileSync(path.join(folder, name + '.webp'), Buffer.from(data, 'base64'));
   }
   writeIcon(art.icons);
   app.quit();

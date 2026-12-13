@@ -133,6 +133,47 @@ async function withDemo(run, executable = process.argv[2] || 'dist/PhoNote-win32
   }
 }
 
+async function captureDaylight(page) {
+  const dial = page.locator('#home-clock .dial');
+  const bounds = await dial.boundingBox();
+  const hero = await page.locator('.welcome').boundingBox();
+  const side = Math.floor(hero.height);
+  const clip = { x: Math.round(bounds.x + (bounds.width - side) / 2), y: Math.ceil(hero.y), width: side, height: side };
+  async function select(minute) {
+    const alpha = minute * Math.PI / 720;
+    const x = bounds.x + bounds.width * (.5 - Math.sin(alpha) * .428);
+    const y = bounds.y + bounds.height * (.5 + Math.cos(alpha) * .428);
+    await page.mouse.click(x, y);
+    await page.mouse.move(6, 12);
+    assert.equal(await dial.getAttribute('aria-valuenow'), String(minute));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  // Four unaltered crops of the actual timepiece, with the browser doing
+  // the export so the showcase has no dependency on an image utility.
+  const crops = [];
+  for (const minute of [385, 720, 1050, 1350]) {
+    await select(minute);
+    crops.push((await page.screenshot({ clip, scale: 'css' })).toString('base64'));
+  }
+  const strip = await page.evaluate(async crops => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    for (const [index, data] of crops.entries()) {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      if (index === 0) {
+        canvas.width = image.width * crops.length;
+        canvas.height = image.height;
+      }
+      ctx.drawImage(image, image.width * index, 0);
+    }
+    return canvas.toDataURL('image/webp', .95).split(',')[1];
+  }, crops);
+  await fs.writeFile(path.join(__dirname, '../docs/images/daylight.webp'), Buffer.from(strip, 'base64'));
+  await select(1050);
+}
+
 async function showcase({ page, resize, seed }) {
   await resize(1440, 950, 1.5);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -145,6 +186,7 @@ async function showcase({ page, resize, seed }) {
     await page.screenshot({ path: path.join(__dirname, '../docs/images/', name + '.png') });
   };
   await shot('sunprint-home');
+  await captureDaylight(page);
   await seed();
   await page.getByTitle(title, { exact: true }).click();
   await page.locator('.capture-preview').nth(1).waitFor();

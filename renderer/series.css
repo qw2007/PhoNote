@@ -1,4 +1,4 @@
-/* Sunprint · shared desktop palette, typography, controls and two-plate print. */
+/* Sunprint · shared desktop palette, typography and controls. */
 @font-face {
   font-family: "Space Grotesk";
   src: url("assets/space-grotesk.woff2") format("woff2");
@@ -24,7 +24,6 @@
   --accent: #ff7946;
   --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
   --highlight: color-mix(in srgb, var(--accent) 76%, white);
-  --tone: none;
   --warmth: #412420;
   --accent-ink: #241006;
   --error: #ff9582;
@@ -41,19 +40,6 @@
   scrollbar-color: #ffffff36 transparent;
   scrollbar-width: thin;
 }
-:root[data-palette=mist], [data-print=mist] {
-  --accent: #83d6bd;
-  --accent-ink: #0a2520;
-  --tone: hue-rotate(137deg) saturate(.61);
-  --warmth: #1f3b37;
-}
-:root[data-palette=blue], [data-print=blue] {
-  --accent: #93b9ff;
-  --accent-ink: #0f2034;
-  --tone: hue-rotate(206deg) saturate(.72);
-  --warmth: #203249;
-}
-[data-print=dusk] { --tone: none; }
 * { box-sizing: border-box; }
 [hidden], .hidden { display: none !important; }
 h1, h2, h3, p { margin: 0; }
@@ -160,64 +146,8 @@ kbd {
 #tree-tools { position-anchor: --tree-button; }
 #note-tools { position-anchor: --note-button; }
 
-/* The sun and ridges share an optical centre. Overscan leaves room for parallax. */
-.panorama {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  color: #fff6e9;
-  background: var(--warmth);
-  --shift-x: 0px;
-  --shift-y: 0px;
-}
-.landscape, .landscape::before, .landscape::after, .panorama::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.landscape {
-  inset: -8px -12px;
-  z-index: -2;
-  --print-position: 66% 48%;
-  filter: var(--tone);
-  animation: develop 1.3s var(--ease) both;
-}
-.landscape::before, .landscape::after {
-  background-size: cover;
-  background-repeat: no-repeat;
-  background-position: var(--print-position);
-  transition: transform 820ms var(--ease);
-}
-.landscape::before {
-  background-image: url("assets/sun.webp");
-  transform: translate(calc(var(--shift-x) * -.42), calc(var(--shift-y) * -.42));
-}
-.landscape::after {
-  background-image: url("assets/mountains.webp");
-  transform: translate(var(--shift-x), var(--shift-y));
-}
-.panorama::after {
-  z-index: -1;
-  background: linear-gradient(90deg, #141313eb, #17141596 30%, transparent 66%),
-    linear-gradient(0deg, var(--canvas) 1%, transparent 24%);
-}
-@keyframes develop {
-  from { transform: scale(1.045); }
-  to { transform: scale(1); }
-}
-/* A single reveal originates at the chosen print. No idle animation. */
-@media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
-  ::view-transition-new(root) { animation: expose 520ms cubic-bezier(.42, 0, .17, 1) both; mix-blend-mode: normal; }
-}
-@keyframes expose {
-  from { clip-path: circle(0 at var(--origin-x) var(--origin-y)); }
-  to { clip-path: circle(145vmax at var(--origin-x) var(--origin-y)); }
-}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
-  .landscape::before, .landscape::after { transform: none; }
 }
 @media (forced-colors: active) {
   [data-icon]::before { forced-color-adjust: none; background: ButtonText; }

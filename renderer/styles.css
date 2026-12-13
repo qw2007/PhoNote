@@ -39,7 +39,6 @@ body {
 }
 .brand-area .brand:hover:enabled { background: none; }
 .brand img { transition: transform 450ms var(--ease); }
-.brand img, .dialog-title img { filter: var(--tone); }
 .brand:hover img { transform: translateY(-2px); }
 #search {
   width: clamp(180px, 24vw, 396px);
@@ -81,16 +80,7 @@ body {
   text-overflow: ellipsis;
 }
 #status.error { max-height: 16vh; overflow: auto; white-space: normal; overflow-wrap: anywhere; }
-#print-picker {
-  padding: 0 2px;
-  border: 0;
-  font-size: inherit;
-  background: transparent;
-  color: var(--muted);
-}
-#print-picker:hover { color: var(--ink); }
-#print-picker::before { content: ""; background: var(--accent); mask: url('assets/mark.svg') center / contain; width: 14px; height: 14px; }
-#print-menu, #keys {
+#keys {
   inset: auto 12px 33px auto;
   position-try-fallbacks: none;
   padding: 15px;
@@ -100,23 +90,6 @@ body {
 #keys dl { margin: 12px 0 0; display: grid; grid-template-columns: 1fr auto; gap: 8px; font-size: 13px; color: var(--secondary); }
 #keys dd { text-align: right; margin: 0; }
 #keys kbd { font-size: 12px; line-height: 19px; }
-.print-options { display: flex; gap: 6px; margin-block: 12px; }
-.print-options button {
-  padding: 3px 3px 7px;
-  flex-direction: column;
-  font-size: 12px;
-  border: 1px solid transparent;
-}
-.print-options button[aria-pressed=true] { border-color: var(--accent); color: var(--ink); }
-.print-options button::before {
-  content: "";
-  height: 46px;
-  width: 100%;
-  border-radius: 4px;
-  background: url('assets/mountains.webp') 75% center / cover, url('assets/sun.webp') 75% center / cover;
-  filter: var(--tone);
-}
-#print-menu label { display: flex; gap: 7px; align-items: center; cursor: pointer; color: var(--secondary); font-size: 13px; }
 .layout {
   display: flex;
   position: relative;
@@ -157,7 +130,7 @@ body {
   display: flex;
   align-items: center;
   padding: 36px var(--gutter) 40px;
-  min-height: clamp(326px, 45cqw, min(62vh, 660px));
+  min-height: max(346px, var(--diameter) + 52px, clamp(346px, 45cqw, min(62vh, 660px)));
 }
 .welcome-copy { align-self: center; }
 .dateline, .byline {
@@ -166,7 +139,7 @@ body {
   gap: 12px;
   font-size: 12px;
   letter-spacing: .3px;
-  color: #f8dec9ce;
+  color: #f5e4d8;
 }
 .dateline { font: 500 13px var(--display); letter-spacing: 1.1px; }
 .dateline::before { content: ""; background: var(--accent); width: 24px; height: 2px; }
@@ -253,7 +226,6 @@ body {
   text-overflow: ellipsis;
 }
 .course-name::before { color: var(--accent); vertical-align: -2px; margin-right: 8px; }
-:root:not([data-palette=dusk]) :is(.byline, .dateline, .course-name) { color: #dfebe9; }
 #note-title {
   margin: 9px 0;
   font-size: clamp(24px, 3.35cqw, 46px);
@@ -438,10 +410,6 @@ body.focused :is(#note-body, #reader) { font-size: 18px; line-height: 2; }
   #hotkey-hint { display: none; }
 }
 @container page (max-width: 680px) {
-  .welcome { min-height: clamp(316px, 52vh, 440px); }
-  .welcome-copy { align-self: end; }
-  .welcome::after { background: linear-gradient(90deg, #181516cf, transparent 100%), linear-gradient(0deg, var(--canvas), transparent 58%); }
-  .welcome .landscape { --print-position: 71% 55%; }
   .welcome h1 { font-size: clamp(42px, 10cqw, 64px); }
   .start-actions { margin-top: 22px; }
   .start-actions button { padding-inline: 12px; }

@@ -6,6 +6,7 @@ let entries = [];
 let latest = [];
 let matches = [];
 let activeMatch = 0;
+let studySession;
 
 function refreshLibrary() {
   entries = [];
@@ -90,6 +91,7 @@ function setCourse(course = '根目录') {
 }
 
 function showDocument(note) {
+  studySession(true);
   latest = [note.id, ...latest.filter(id => id !== note.id)].slice(0, 5);
   try { localStorage.setItem('phonote.recent', JSON.stringify(latest)); } catch { /* Window-only history. */ }
   setCourse(entries.find(entry => entry.node.id === note.id)?.course);
@@ -112,7 +114,7 @@ function closeDocument() {
   el('note-body').value = '';
   el('note-images').replaceChildren();
   el('reader').replaceChildren();
-  el('today').textContent = dayLabel();
+  studySession(false);
   readingSelection = null;
   setFocusMode(false);
   resetAssistant();
@@ -144,12 +146,6 @@ async function goHome() {
   }
 }
 
-function dayLabel() {
-  return new Date().toLocaleDateString('zh-CN', {
-    year: 'numeric', month: 'long', day: 'numeric', weekday: 'long',
-  });
-}
-
 function showSettingsSection(section) {
   if (section !== 'screens') stopRecording?.();
   for (const tab of document.querySelectorAll('[data-section]')) {
@@ -177,7 +173,7 @@ function bindScenery() {
     };
     // No animation loop. Let the compositor interpolate a few pixels on demand.
     print.addEventListener('pointermove', event => {
-      if (reduced.matches || event.pointerType !== 'mouse') return;
+      if (reduced.matches || event.pointerType !== 'mouse' || event.target.closest('.timepiece')) return;
       const box = print.getBoundingClientRect();
       set((.5 - (event.clientX - box.left) / box.width) * 15, (.5 - (event.clientY - box.top) / box.height) * 9);
     });
@@ -221,29 +217,7 @@ function bindFilm() {
   strip.addEventListener('scroll', refresh, { passive: true });
 }
 
-function bindPrints() {
-  const choices = [...document.querySelectorAll('[data-print]')];
-  function select(choice) {
-    for (const option of choices) option.setAttribute('aria-pressed', String(option === choice));
-    document.documentElement.dataset.palette = choice.dataset.print;
-    el('print-picker').firstElementChild.textContent = choice.textContent;
-  }
-  let saved;
-  try { saved = localStorage.getItem('phonote.palette'); } catch { /* Use the original print. */ }
-  select(choices.find(option => option.dataset.print === saved) || choices[0]);
-  for (const choice of choices) {
-    choice.addEventListener('click', () => {
-      if (choice.getAttribute('aria-pressed') === 'true') return;
-      const root = document.documentElement;
-      if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        const box = choice.getBoundingClientRect();
-        root.style.setProperty('--origin-x', (box.left + box.width / 2) + 'px');
-        root.style.setProperty('--origin-y', (box.top + box.height / 2) + 'px');
-        document.startViewTransition(() => select(choice));
-      } else select(choice);
-      try { localStorage.setItem('phonote.palette', choice.dataset.print); } catch { /* Window-only. */ }
-    });
-  }
+function bindCover() {
   const minimal = el('hide-cover');
   minimal.checked = preferredLayout('compact-cover');
   document.body.classList.toggle('minimal', minimal.checked);
@@ -258,7 +232,7 @@ function bindWorkspace() {
     const saved = JSON.parse(localStorage.getItem('phonote.recent'));
     if (Array.isArray(saved)) latest = saved.filter(id => typeof id === 'string').slice(0, 5);
   } catch { /* Start without history if storage is unavailable. */ }
-  el('today').textContent = dayLabel();
+  studySession = bindDaylight();
   el('home').addEventListener('click', () => goHome().catch(fail));
   el('start-capture').addEventListener('click', () => el('capture').click());
   el('start-note').addEventListener('click', () => el('new-note').click());
@@ -298,7 +272,7 @@ function bindWorkspace() {
   });
   bindFilm();
   bindReadingSelection();
-  bindPrints();
+  bindCover();
   bindScenery();
   el('note-body').addEventListener('input', refreshBody);
   el('read').addEventListener('click', () => setReading(true));

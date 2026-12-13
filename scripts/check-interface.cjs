@@ -2,6 +2,38 @@
 
 const assert = require('node:assert/strict');
 
+async function checkDaylight(page) {
+  const home = page.locator('#home-clock .dial');
+  const root = page.locator('html');
+  const counter = page.locator('.welcome [data-study]');
+  const study = await counter.textContent();
+  assert.match(study, /^\d{2}:\d{2}:\d{2}$/);
+  assert.equal(await root.getAttribute('data-clock'), 'live');
+  const rect = await home.boundingBox();
+  const move = (x, y) => page.mouse.move(rect.x + rect.width * x, rect.y + rect.height * y, { steps: 5 });
+  await move(.075, .5);
+  await page.mouse.down();
+  assert.equal(await home.getAttribute('aria-valuenow'), '360');
+  await move(.5, .075);
+  assert.equal(await home.getAttribute('aria-valuenow'), '720');
+  await move(.925, .5);
+  assert.equal(await home.getAttribute('aria-valuenow'), '1080');
+  await move(.5, .925);
+  await page.mouse.up();
+  assert.equal(await home.getAttribute('aria-valuenow'), '0');
+  assert.equal(await root.getAttribute('data-clock'), 'manual');
+  await home.press('ArrowLeft');
+  assert.match(await home.getAttribute('aria-valuetext'), /23:59/);
+  await home.press('Enter');
+  assert.equal(await root.getAttribute('data-clock'), 'live');
+  await home.press('Home');
+  await home.press('Shift+ArrowUp');
+  assert.equal(await home.getAttribute('aria-valuenow'), '15');
+  await page.locator('#home-clock .clock-sync').click();
+  assert.equal(await root.getAttribute('data-clock'), 'live');
+  assert.equal(await counter.textContent(), study, 'Changing the sky must not advance the study clock');
+}
+
 // Exercise the real packaged renderer on the disposable course created by
 // check-workspace. The source view remains the only editable document.
 async function checkInterface(page, title) {
@@ -68,6 +100,7 @@ async function checkInterface(page, title) {
   await byId('home').click();
   await byId('return-list').locator('button').first().waitFor();
   assert.equal(await byId('return-list').locator('strong').first().textContent(), title);
+  await checkDaylight(page);
   await page.keyboard.press('Control+k');
   await byId('query').fill('高等数学 ' + title);
   assert.equal(await byId('matches').locator('[role=option]').count(), 1);
@@ -79,9 +112,13 @@ async function checkInterface(page, title) {
   await page.keyboard.press('Control+b');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await byId('print-picker').click();
-  await page.locator('[data-print=mist]').click();
-  assert.equal(await page.locator('html').getAttribute('data-palette'), 'mist');
-  await byId('print-picker').click();
+  const dial = page.locator('#pocket-clock .dial');
+  await dial.press('Home');
+  assert.equal(await page.locator('html').getAttribute('data-clock'), 'manual');
+  assert.equal(await page.locator('#home-clock .clock-time').textContent(), '00:00');
+  assert.equal(await page.locator('.cover .moon').evaluate(el => getComputedStyle(el).opacity), '1');
+  await byId('study-enabled').uncheck();
+  assert.equal(await page.locator('body').evaluate(el => el.classList.contains('studying')), false);
   await byId('hide-cover').check();
   assert.equal(await page.locator('.cover .landscape').isVisible(), false);
   await byId('hide-cover').uncheck();

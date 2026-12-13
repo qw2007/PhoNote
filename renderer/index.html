@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="assets/icons.css" />
     <link rel="stylesheet" href="series.css" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="daylight.css" />
     <link rel="stylesheet" href="panels.css" />
     <link rel="stylesheet" href="tree.css" />
     <link rel="stylesheet" href="displays.css" />
@@ -90,7 +91,11 @@
                 <button id="start-capture" class="primary" data-icon="scan-line">截取课件</button>
                 <button id="start-note" data-icon="square-pen">新建笔记</button>
               </div>
+              <div class="study-line" title="在前台打开笔记时计时。回到工作台或连续 5 分钟无操作时暂停。">
+                今日已学习<span class="study-rule"></span><time data-study>00:00:00</time>
+              </div>
             </div>
+            <div class="timepiece" id="home-clock"></div>
           </div>
           <div class="home-content">
             <div class="pane-heading">
@@ -238,17 +243,61 @@
           <dt>板书翻页</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
         </dl>
       </div>
-      <button type="button" id="print-picker" popovertarget="print-menu" title="选择工作区配色与封面" aria-label="选择工作区配色与封面"><span>落日</span></button>
-      <div id="print-menu" popover class="menu">
-        <h2>工作区配色</h2>
-        <div class="print-options" role="group" aria-label="配色">
-          <button type="button" data-print="dusk" aria-pressed="true">落日</button>
-          <button type="button" data-print="mist" aria-pressed="false">松烟</button>
-          <button type="button" data-print="blue" aria-pressed="false">蓝调</button>
+      <button type="button" id="print-picker" popovertarget="print-menu" title="时间圆盘、学习时长与笔记封面" aria-label="时间圆盘、学习时长与笔记封面">
+        <span class="study-mini">今日已学 <time data-study>00:00:00</time></span>
+        <span class="dial-summary"></span>
+      </button>
+      <div id="print-menu" popover aria-label="时间与学习">
+        <div class="panorama pocket">
+          <div class="landscape" aria-hidden="true"></div>
+          <div class="timepiece" id="pocket-clock"></div>
         </div>
-        <label><input id="hide-cover" type="checkbox" />精简笔记封面</label>
+        <div class="time-options">
+          <p class="hint">拖动圆盘调整光景，按 Enter 恢复同步。</p>
+          <div class="study-line">今日已学习<span class="study-rule"></span><time data-study>00:00:00</time></div>
+          <label><input id="study-enabled" type="checkbox" aria-describedby="study-hint" />自动记录学习时长</label>
+          <p class="hint" id="study-hint">笔记在前台时计时，连续 5 分钟无操作后暂停。</p>
+          <label><input id="hide-cover" type="checkbox" />精简笔记封面</label>
+        </div>
       </div>
     </footer>
+
+    <template id="scenery">
+      <div class="sky">
+        <i class="stars"></i>
+        <div class="heavens">
+          <i class="sun"></i><i class="moon"></i>
+        </div>
+        <svg class="flock" viewBox="0 0 222 94">
+          <path d="M12 38 Q27 34 33 41 Q39 29 51 28 Q41 32 34 46 Q28 38 12 38
+            M62 72 Q79 66 87 74 Q92 62 108 57 Q94 66 89 80 Q82 71 62 72
+            M111 40 Q121 39 126 46 Q132 41 142 42 Q131 44 126 50 Q121 42 111 40
+            M149 8 Q160 9 164 17 Q174 13 184 18 Q172 16 163 21 Q158 12 149 8
+            M185 43 Q195 43 198 51 Q206 48 213 51 Q205 50 198 55 Q193 46 185 43"/>
+        </svg>
+        <i class="weather"></i>
+      </div>
+      <div class="ridges">
+        <i class="night"></i><i class="twilight"></i><i class="dawn"></i><i class="day"></i><i class="mountains"></i>
+      </div>
+    </template>
+    <template id="dial-template">
+      <div class="dial" tabindex="0" role="slider" aria-label="山景时间" aria-valuemin="0" aria-valuemax="1439"
+        aria-description="拖动调节。方向键微调，按住 Shift 每次调 15 分钟，Page Up 或 Page Down 调整小时，Enter 恢复同步。"
+        title="拖动圆盘调整时间 · 方向键微调 · Enter 恢复同步">
+        <svg viewBox="0 0 320 320" class="dial-face" aria-hidden="true">
+          <circle cx="160" cy="160" r="137" />
+          <path class="minute-ticks" />
+          <path class="hour-ticks" />
+          <g><text x="160" y="7">12</text><text x="313" y="160">18</text><text x="160" y="313">00</text><text x="7" y="160">06</text></g>
+        </svg>
+        <div class="pointer"></div>
+        <div class="clock-time"></div>
+      </div>
+      <button class="clock-sync" type="button">
+        <span class="clock-phase"></span><span class="sync-label"></span>
+      </button>
+    </template>
 
     <dialog id="finder" aria-label="搜索课程和笔记">
       <div class="finder-head" data-icon="search">
@@ -407,6 +456,8 @@
     <script src="viewer.js"></script>
     <script src="assistant.js"></script>
     <script src="reading.js"></script>
+    <script src="daylight.js"></script>
+    <script src="timepiece.js"></script>
     <script src="workspace.js"></script>
     <script src="app.js"></script>
   </body>

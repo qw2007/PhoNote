@@ -190,7 +190,12 @@ async function main() {
     app = await electron.launch(options);
     const page = await app.firstWindow();
     await page.locator('#tree [role="tree"]').waitFor();
-    assert.equal(await page.locator('html').getAttribute('data-palette'), 'mist');
+    assert.equal(await page.locator('html').getAttribute('data-clock'), 'manual');
+    const dial = page.locator('#home-clock .dial');
+    assert.equal(await dial.getAttribute('aria-valuenow'), '0');
+    assert.equal(await page.locator('#study-enabled').isChecked(), false);
+    await dial.press('Enter');
+    assert.equal(await page.locator('html').getAttribute('data-clock'), 'live');
     assert.equal(await page.evaluate(() => window.phonote.config().then(c => c.captureDisplayId)), displayId);
     const saved = await page.evaluate(id => window.phonote.rest({ method: 'GET', path: '/notes/' + id }), id);
     assert.equal(saved.body_md, lastEdit);
@@ -209,7 +214,7 @@ async function main() {
     await page.keyboard.press('Escape');
     await closeWindow(app);
     app = null;
-    console.log('通过：课程归档、截图顺序、搜索与最近笔记、阅读与专注、保存重开、布局与配色、板书缩放及批注定位');
+    console.log('通过：课程归档、截图顺序、搜索与最近笔记、阅读与专注、保存重开、昼夜圆盘、学习设置、布局、板书缩放及批注定位');
   } finally {
     try {
       if (app) await app.close();
