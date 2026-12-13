@@ -25,6 +25,7 @@ function workspace(rest) {
     },
     document: { getElementById: element, querySelector() { return null; } },
     renderAssistant() {}, resetAssistant() {},
+    showDocument(note) { handlers.shown = note.id; },
   });
   const run = (source) => vm.runInContext(source, context);
   run(app);
@@ -47,6 +48,7 @@ test('switching immediately flushes the draft before loading the next note', asy
   ui.type('刚输入');
   assert.equal(ui.label(), '待保存');
   await ui.run("openNote('B')");
+  assert.equal(ui.handlers.shown, 'B');
   assert.deepEqual(calls, [['PATCH', '/notes/A', '刚输入'], ['GET', '/notes/B', undefined]]);
   assert.equal(ui.editor.value, '另一篇');
   assert.equal(ui.label(), '已保存');

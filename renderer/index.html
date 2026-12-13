@@ -7,53 +7,51 @@
       content="default-src 'self'; img-src 'self' file: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'"
     />
     <title>PhoNote</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="assets/icons.css" />
+    <link rel="stylesheet" href="series.css" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="panels.css" />
     <link rel="stylesheet" href="tree.css" />
     <link rel="stylesheet" href="displays.css" />
     <link rel="stylesheet" href="viewer.css" />
   </head>
   <body>
     <header class="toolbar">
-      <div class="brand" aria-label="PhoNote">
-        <span class="brand-mark" aria-hidden="true">P</span>
-        <span class="brand-name">PhoNote</span>
-        <span class="brand-context">Notes workspace</span>
+      <div class="brand-area">
+        <button type="button" class="brand" id="home" title="返回工作台" aria-label="PhoNote 工作台">
+          <img width="29" height="29" alt="" src="assets/mark.svg" />
+          <span>PhoNote</span>
+        </button>
+        <button class="icon" id="toggle-library" data-icon="panel-left" aria-controls="library" aria-expanded="true" aria-label="课程侧栏" title="显示或收起课程侧栏（Ctrl+B）"></button>
       </div>
-      <div class="toolbar-group toolbar-primary" aria-label="采集">
-        <button id="capture" title="截图热键">截图入缓冲区</button>
+      <button type="button" id="search" data-icon="search" aria-label="搜索笔记或课程" title="搜索笔记或课程（Ctrl+K）" aria-keyshortcuts="Control+K Meta+K">
+        <span>搜索笔记或课程</span><kbd>Ctrl K</kbd>
+      </button>
+      <div class="spacer"></div>
+      <span id="mode"></span>
+      <div id="panel-switches" role="group" aria-label="工作区面板">
+        <button id="toggle-discuss" data-icon="sparkles" type="button" aria-controls="pane-discuss" aria-expanded="false" aria-label="问 AI" title="问 AI"><span>问 AI</span></button>
+        <button id="toggle-annotations" data-icon="message-square-text" type="button" aria-controls="annotation-sidebar" aria-expanded="false" aria-label="批注" title="批注"><span>批注</span></button>
       </div>
-      <div class="workspace-title" aria-label="当前工作区">我的笔记</div>
-      <div class="toolbar-group toolbar-group-muted" aria-label="笔记操作">
-        <button id="rename">改名</button>
-        <button id="delete">删除</button>
-        <button id="save" title="保存笔记（Ctrl+S）" aria-keyshortcuts="Control+S Meta+S">保存笔记</button>
-        <button id="export">导出 Markdown</button>
-      </div>
-      <span class="spacer"></span>
-      <span id="mode" class="mode"></span>
-      <div class="toolbar-group toolbar-group-muted" id="panel-switches" role="group" aria-label="工作区面板">
-        <button id="toggle-discuss" type="button" aria-controls="pane-discuss" aria-expanded="false">问 AI</button>
-        <button id="toggle-annotations" type="button" aria-controls="annotation-sidebar" aria-expanded="false">批注</button>
-      </div>
-      <div class="toolbar-group toolbar-group-muted" aria-label="应用设置">
-        <button id="settings">设置</button>
-        <button id="open-folder">打开目录</button>
-      </div>
+      <button id="capture" class="primary" data-icon="scan-line" title="截图热键" aria-label="截图入缓冲区">截图<kbd id="capture-key"></kbd></button>
+      <button id="settings" class="icon" data-icon="settings" title="设置" aria-label="设置"></button>
     </header>
 
-    <p id="status" class="status">准备就绪</p>
-
     <main class="layout">
-      <section class="col col-left">
-        <div class="pane pane-explorer" id="pane-tree">
+      <section class="col-left" id="library" aria-label="课程侧栏">
+        <div class="pane" id="pane-tree">
           <div class="pane-heading">
-            <div>
-              <span class="pane-kicker">EXPLORER</span>
-              <h2>文件树</h2>
-            </div>
-            <div class="pane-actions" aria-label="新建">
-              <button id="new-folder" class="icon-button" title="新建目录" aria-label="新建目录">＋</button>
-              <button id="new-note" class="icon-button" title="新建笔记" aria-label="新建笔记">✎</button>
+            <h2>课程笔记</h2>
+            <div class="pane-actions" aria-label="笔记操作">
+              <button id="new-folder" class="icon" data-icon="folder-plus" title="新建目录" aria-label="新建目录"></button>
+              <button id="new-note" class="icon" data-icon="square-pen" title="新建笔记" aria-label="新建笔记"></button>
+              <button class="icon" data-icon="ellipsis" title="目录和笔记操作" aria-label="目录和笔记操作" popovertarget="tree-tools"></button>
+              <div id="tree-tools" class="menu" popover>
+                <button id="rename" data-icon="pen-line">重命名<kbd>F2</kbd></button>
+                <button id="open-folder" data-icon="folder-open">打开本地目录</button>
+                <button id="delete" data-icon="trash-2">删除所选项</button>
+              </div>
             </div>
           </div>
           <form id="tree-edit" class="tree-edit" hidden>
@@ -61,65 +59,118 @@
             <div class="tree-edit-actions">
               <input id="tree-name" type="text" required maxlength="200" autocomplete="off" />
               <button type="submit" id="tree-confirm">创建</button>
-              <button type="button" id="tree-cancel" class="secondary">取消</button>
+              <button type="button" id="tree-cancel">取消</button>
             </div>
           </form>
           <div id="tree" class="tree"></div>
         </div>
         <div class="pane" id="pane-buffer">
           <div class="pane-heading">
-            <div>
-              <span class="pane-kicker">INBOX</span>
-              <h2>图片区（缓冲区） <span id="buffer-count" class="count"></span></h2>
-            </div>
-          </div>
-          <div class="buffer-actions">
-            <input id="title" type="text" placeholder="新笔记标题（取选中的图片）" />
-            <button id="compose">组成笔记</button>
+            <h2 data-icon="images">截图暂存区 <span id="buffer-count" class="count"></span></h2>
+            <button id="pick-all" class="quiet" type="button" hidden>全选</button>
           </div>
           <div id="buffer" class="buffer"></div>
+          <form class="buffer-actions" id="compose-form" hidden>
+            <span id="destination" data-icon="folder"></span>
+            <input id="title" type="text" aria-label="新笔记标题" placeholder="新笔记标题（可选）" />
+            <button type="submit" id="compose" data-icon="file-plus-2">组成笔记</button>
+          </form>
         </div>
       </section>
 
-      <section class="col col-center">
-        <div class="pane" id="pane-note">
-          <div class="pane-heading note-heading">
-            <div>
-              <span class="pane-kicker">EDITOR</span>
-              <h2>现有笔记区</h2>
-            </div>
-            <span class="editor-state" id="editor-save-state" role="status" aria-live="polite"></span>
-          </div>
-          <div id="note-empty" class="empty">在左边选一篇笔记</div>
-          <div id="note" class="note hidden">
-            <h3 id="note-title"></h3>
-            <div id="note-meta" class="meta"></div>
-            <div id="note-images" class="note-images"></div>
-            <textarea id="note-body" spellcheck="false"></textarea>
-            <div class="note-foot">
-              <button id="revisions">查看版本</button>
-              <button id="rollback">回滚到最新版本</button>
+      <section class="col-center" id="pane-note" aria-label="笔记工作区">
+        <section id="note-empty">
+          <div class="panorama welcome">
+            <div class="landscape" aria-hidden="true"></div>
+            <div class="welcome-copy">
+              <div class="dateline" id="today"></div>
+              <h1>PhoNote</h1>
+              <p>截下这一帧，记住这一课。</p>
+              <div class="start-actions">
+                <button id="start-capture" class="primary" data-icon="scan-line">截取课件</button>
+                <button id="start-note" data-icon="square-pen">新建笔记</button>
+              </div>
             </div>
           </div>
-        </div>
+          <div class="home-content">
+            <div class="pane-heading">
+              <h2 id="return-title">开始学习</h2>
+              <button id="browse" data-icon="search" class="quiet">查找笔记</button>
+            </div>
+            <div id="return-list"></div>
+            <div id="start-list">
+              <button id="start-course" data-icon="folder-plus"><strong>为课程建一个目录</strong><span>选中目录后，新笔记会归到这门课。</span></button>
+              <button id="start-screen" data-icon="monitor"><strong>选择课件屏幕</strong><span>双屏上课时，只截取播放课件的那块屏幕。</span></button>
+              <button id="start-ai" data-icon="sparkles"><strong>选择讨论助手</strong><span>登录 DeepSeek 或豆包网页版，也可以连接 API。</span></button>
+            </div>
+          </div>
+        </section>
+        <article id="note" class="note hidden">
+          <header class="panorama cover">
+            <div class="landscape" aria-hidden="true"></div>
+            <div class="cover-copy">
+              <div class="course-name" data-icon="folder" id="course-name"></div>
+              <h1 id="note-title"></h1>
+              <div class="byline">
+                <span id="note-meta"></span>
+                <span id="word-count"></span>
+              </div>
+            </div>
+          </header>
+          <div class="pages">
+            <section id="film" aria-label="课堂截图" hidden>
+              <div class="pane-heading">
+                <button id="toggle-film" class="quiet" data-icon="chevron-down" type="button" aria-expanded="true" aria-controls="note-images">课堂截图 <span class="count" id="film-count"></span></button>
+                <div class="pane-actions film-tools">
+                  <button type="button" data-icon="panel-right" class="icon" id="film-layout" aria-label="截图与正文并排" title="截图与正文并排" aria-pressed="true"></button>
+                  <span class="film-scroll">
+                    <button type="button" data-icon="chevron-left" class="icon" id="film-prev" title="向前查看" aria-label="向前查看"></button>
+                    <button type="button" data-icon="chevron-right" class="icon" id="film-next" title="向后查看" aria-label="向后查看"></button>
+                  </span>
+                </div>
+              </div>
+              <div id="note-images" class="note-images"></div>
+            </section>
+            <div class="paper">
+              <div class="writing-bar">
+                <div class="switch" role="group" aria-label="正文模式">
+                  <button type="button" id="write" aria-pressed="true" data-icon="pen-line">编辑</button>
+                  <button type="button" id="read" aria-pressed="false" data-icon="book-open">阅读</button>
+                </div>
+                <div class="spacer"></div>
+                <span class="editor-state" id="editor-save-state" role="status" aria-live="polite"></span>
+                <button class="icon" id="save" data-icon="save" title="保存笔记（Ctrl+S）" aria-label="保存笔记" aria-keyshortcuts="Control+S Meta+S"></button>
+                <button class="icon" id="focus-mode" data-icon="maximize-2" title="专注模式（Ctrl+Shift+F）" aria-label="专注模式" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-pressed="false"></button>
+                <button class="icon" data-icon="ellipsis" popovertarget="note-tools" aria-label="导出与历史版本" title="导出与历史版本"></button>
+                <div id="note-tools" class="menu" popover>
+                  <button id="export" data-icon="copy">复制 Markdown</button>
+                  <button id="revisions" data-icon="history">查看版本</button>
+                  <button id="rollback" data-icon="rotate-ccw">回滚到最新版本</button>
+                </div>
+              </div>
+              <textarea id="note-body" aria-label="笔记正文" placeholder="写下课堂要点，支持 Markdown…" spellcheck="false"></textarea>
+              <div id="reader" role="region" tabindex="0" aria-label="阅读笔记" hidden></div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <aside class="tools" aria-label="复习工具">
         <div class="pane" id="pane-discuss" hidden>
           <div class="pane-heading">
-            <div>
-              <span class="pane-kicker">AI COPILOT</span>
-              <h2>讨论区</h2>
-            </div>
-            <div class="assistant-tools">
-              <select id="assistant-mode" aria-label="选择讨论助手" data-panel-start></select>
-              <button id="assistant-settings" type="button">配置</button>
-              <button type="button" data-close-panel="toggle-discuss" aria-label="收起 AI 讨论">收起</button>
+            <h2 data-icon="sparkles">问 AI</h2>
+            <div class="pane-actions">
+              <button id="assistant-settings" class="icon" data-icon="sliders-horizontal" title="配置助手" aria-label="配置助手" type="button"></button>
+              <button type="button" class="icon" data-icon="x" data-close-panel="toggle-discuss" aria-label="收起 AI 讨论" title="收起 AI 讨论"></button>
             </div>
           </div>
+          <select id="assistant-mode" aria-label="选择讨论助手" data-panel-start></select>
           <div id="discuss" class="discuss">
             <p class="empty">选一篇笔记后，可以在这里让 AI 总结，或直接提问。</p>
           </div>
           <div id="assistant-composer" class="discuss-input">
             <div class="context-row">
-              <label>随附正文
+              <label>正文
                 <select id="context-text">
                   <option value="none">不附正文</option>
                   <option value="selection">选中的正文</option>
@@ -130,55 +181,89 @@
             </div>
             <textarea id="discuss-input" rows="2" aria-label="问题或总结要求" placeholder="这道题为什么这样推导？" maxlength="4000"></textarea>
             <div class="discuss-actions">
-              <button id="discuss-send" type="button">发送</button>
+              <button id="discuss-send" data-icon="send" type="button">发送</button>
               <button id="discuss-summarize" type="button">让 AI 总结</button>
-              <button id="assistant-copy-image" type="button" title="在上方笔记中勾选一张截图">复制截图</button>
-              <button id="assistant-web" type="button">应用内打开（试用）</button>
-              <button id="assistant-browser" type="button">浏览器打开</button>
+              <button id="assistant-copy-image" data-icon="copy" type="button" title="在课堂截图中勾选一张图">复制截图</button>
+              <button id="assistant-web" title="应用内打开（试用）" type="button">应用内打开</button>
+              <button id="assistant-browser" data-icon="external-link" type="button">浏览器打开</button>
               <button id="reply-import" type="button">导入回复</button>
             </div>
           </div>
         </div>
-      </section>
 
-      <section class="col col-right" id="annotation-sidebar" aria-label="批注" hidden>
-        <div class="pane" id="pane-annotations">
-          <div class="pane-heading">
-            <div>
-              <span class="pane-kicker">INSPECTOR</span>
-              <h2>批注区</h2>
+        <section id="annotation-sidebar" aria-label="批注" hidden>
+          <div class="pane" id="pane-annotations">
+            <div class="pane-heading">
+              <h2 data-icon="message-square-text">批注 <span id="annotation-count" class="count"></span></h2>
+              <button class="icon" data-icon="x" type="button" data-close-panel="toggle-annotations" aria-label="收起批注" title="收起批注"></button>
             </div>
-            <button class="panel-close" type="button" data-close-panel="toggle-annotations" aria-label="收起批注">收起</button>
+            <form id="annotation-form" class="annotation-form">
+              <select id="annotation-kind" aria-label="批注范围" data-panel-start>
+                <option value="note">整篇</option>
+                <option value="text">选中的文字</option>
+                <option value="image">图片区域</option>
+              </select>
+              <div id="annotation-target" hidden>
+                <span class="hint" id="annotation-anchor" role="status"></span>
+                <button id="annotation-region" type="button" class="secondary" hidden>框选区域</button>
+              </div>
+              <select id="annotation-color" aria-label="批注颜色">
+                <option value="yellow">黄</option>
+                <option value="green">绿</option>
+                <option value="blue">蓝</option>
+                <option value="red">红</option>
+              </select>
+              <textarea id="annotation-body" aria-label="批注内容" rows="2" placeholder="写一条批注……"></textarea>
+              <button id="annotation-submit" data-icon="plus" type="submit">添加批注</button>
+            </form>
+            <div id="annotations" class="annotations"></div>
           </div>
-          <form id="annotation-form" class="annotation-form">
-            <select id="annotation-kind" aria-label="批注范围" data-panel-start>
-              <option value="note">整篇</option>
-              <option value="text">选中的文字</option>
-              <option value="image">图片区域</option>
-            </select>
-            <div id="annotation-target" hidden>
-              <span class="hint" id="annotation-anchor" role="status"></span>
-              <button id="annotation-region" type="button" class="secondary" hidden>框选区域</button>
-            </div>
-            <select id="annotation-color">
-              <option value="yellow">黄</option>
-              <option value="green">绿</option>
-              <option value="blue">蓝</option>
-              <option value="red">红</option>
-            </select>
-            <textarea id="annotation-body" rows="3" placeholder="写一条批注……"></textarea>
-            <button id="annotation-submit" type="submit">添加批注</button>
-          </form>
-          <div id="annotations" class="annotations"></div>
-        </div>
-      </section>
+        </section>
+      </aside>
     </main>
+
+    <footer class="statusbar">
+      <span id="connection"></span>
+      <p id="status" class="status" role="status" aria-live="polite">准备就绪</p>
+      <button class="quiet" type="button" id="hotkey-hint" data-icon="keyboard" popovertarget="keys">快捷键</button>
+      <div class="menu" id="keys" popover>
+        <h2>键盘快捷键</h2>
+        <dl>
+          <dt>截取课件</dt><dd><kbd id="key-binding"></kbd></dd>
+          <dt>查找课程或笔记</dt><dd><kbd>Ctrl + K</kbd></dd>
+          <dt>显示或收起课程</dt><dd><kbd>Ctrl + B</kbd></dd>
+          <dt>切换专注模式</dt><dd><kbd>Ctrl + Shift + F</kbd></dd>
+          <dt>立即保存</dt><dd><kbd>Ctrl + S</kbd></dd>
+          <dt>重命名所选项</dt><dd><kbd>F2</kbd></dd>
+          <dt>板书翻页</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
+        </dl>
+      </div>
+      <button type="button" id="print-picker" popovertarget="print-menu" title="选择工作区配色与封面" aria-label="选择工作区配色与封面"><span>落日</span></button>
+      <div id="print-menu" popover class="menu">
+        <h2>工作区配色</h2>
+        <div class="print-options" role="group" aria-label="配色">
+          <button type="button" data-print="dusk" aria-pressed="true">落日</button>
+          <button type="button" data-print="mist" aria-pressed="false">松烟</button>
+          <button type="button" data-print="blue" aria-pressed="false">蓝调</button>
+        </div>
+        <label><input id="hide-cover" type="checkbox" />精简笔记封面</label>
+      </div>
+    </footer>
+
+    <dialog id="finder" aria-label="搜索课程和笔记">
+      <div class="finder-head" data-icon="search">
+        <input type="search" id="query" placeholder="输入笔记或课程名称…" aria-label="搜索课程和笔记" autocomplete="off" autofocus role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true" />
+        <button type="button" class="icon" id="finder-close" data-icon="x" aria-label="关闭搜索"></button>
+      </div>
+      <div id="matches" role="listbox" aria-label="搜索结果"></div>
+      <div class="finder-foot"><span id="result-count" role="status"></span><span>↑ ↓ 选择　 Enter 打开　 Esc 关闭</span></div>
+    </dialog>
 
     <dialog id="board-viewer" aria-labelledby="board-title">
       <header class="board-header">
         <h2 id="board-title">板书截图</h2>
         <span id="board-count" aria-live="polite"></span>
-        <button id="board-close" type="button" autofocus>关闭</button>
+        <button id="board-close" type="button" class="icon" data-icon="x" aria-label="关闭" title="关闭（Esc）" autofocus></button>
       </header>
       <div id="board-viewport" tabindex="0" aria-label="板书大图">
         <div class="board-stage">
@@ -191,16 +276,16 @@
       <div id="board-status" role="status" hidden></div>
       <footer class="board-toolbar">
         <div class="board-controls" role="group" aria-label="翻页">
-          <button type="button" id="board-prev" aria-keyshortcuts="ArrowLeft">上一张</button>
-          <button type="button" id="board-next" aria-keyshortcuts="ArrowRight">下一张</button>
+          <button type="button" id="board-prev" data-icon="chevron-left" aria-keyshortcuts="ArrowLeft">上一张</button>
+          <button type="button" id="board-next" data-icon="chevron-right" aria-keyshortcuts="ArrowRight">下一张</button>
         </div>
         <div class="board-controls" role="group" aria-label="缩放">
-          <button type="button" id="board-zoom-out" aria-label="缩小">−</button>
+          <button type="button" id="board-zoom-out" data-icon="minus" aria-label="缩小" title="缩小"></button>
           <output id="board-scale" aria-label="缩放比例"></output>
-          <button type="button" id="board-zoom-in" aria-label="放大">＋</button>
+          <button type="button" id="board-zoom-in" data-icon="plus" aria-label="放大" title="放大"></button>
           <button type="button" id="board-fit">适应窗口</button>
         </div>
-        <button type="button" id="board-select" aria-pressed="false">框选批注</button>
+        <button type="button" id="board-select" data-icon="scan" aria-pressed="false">框选批注</button>
       </footer>
     </dialog>
 
@@ -226,72 +311,90 @@
       <div class="dialog-actions"><button id="patch-discard" type="button" class="secondary">关闭</button></div>
     </dialog>
 
-    <dialog id="settings-dialog">
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
       <form id="settings-form" method="dialog">
-        <h2>设置</h2>
-        <label>
-          平台地址
-          <input id="cfg-base" type="text" placeholder="http://127.0.0.1:8000" />
-        </label>
-        <label>
-          平台 API Key（留空保留已保存的密钥）
-          <input id="cfg-key" type="password" autocomplete="off" />
-        </label>
-        <label class="row"><input id="cfg-key-remove" type="checkbox" />移除已保存的平台密钥</label>
-        <label>
-          笔记目录（与平台的 DRIVER_NOTES_DIR 一致）
-          <input id="cfg-dir" type="text" />
-        </label>
-        <label class="row">
-          <input id="cfg-readonly" type="checkbox" />
-          只读模式（隐藏写入口、禁用截图热键）
-        </label>
-        <label class="row">
-          <input id="cfg-template" type="checkbox" />
-          新建笔记套用骨架（定义 / 定理 / 易错点 / 例题）
-        </label>
-        <hr />
-        <label>
-          截图热键（点「录制」后按下想要的组合，至少带一个修饰键）
-          <span class="hotkey-row">
-            <input id="cfg-hotkey" type="text" readonly placeholder="Control+Alt+P" />
-            <button id="cfg-hotkey-record" type="button" class="secondary">录制</button>
-          </span>
-        </label>
-        <p id="hotkey-state" class="hint"></p>
-        <fieldset id="cfg-displays">
-          <legend>课件屏幕</legend>
-          <div class="display-heading">
-            <label class="row"><input type="radio" name="course-display" value="" id="cfg-primary-display" />跟随系统主屏幕</label>
-            <button type="button" class="secondary" id="cfg-refresh-displays">刷新预览</button>
+        <div class="dialog-title"><img src="assets/mark.svg" alt="" width="24" height="24" /><h2 id="settings-title">设置</h2></div>
+        <div class="settings-grid">
+          <nav aria-label="设置分类">
+            <button type="button" data-icon="scan-line" data-section="screens" aria-current="true">截图</button>
+            <button type="button" data-icon="notebook-pen" data-section="notes">笔记</button>
+            <button type="button" data-icon="sparkles" data-section="models">讨论助手</button>
+            <button type="button" data-icon="laptop-minimal" data-section="service">本机服务</button>
+          </nav>
+          <div class="settings-body">
+            <section id="service" hidden>
+              <h3>本机与外部服务</h3>
+              <label>
+                平台地址
+                <input id="cfg-base" type="text" placeholder="http://127.0.0.1:8000" />
+              </label>
+              <label>
+                平台 API Key（留空保留已保存的密钥）
+                <input id="cfg-key" type="password" autocomplete="off" />
+              </label>
+              <label class="row"><input id="cfg-key-remove" type="checkbox" />移除已保存的平台密钥</label>
+              <label class="row">
+                <input id="cfg-bundle" type="checkbox" />
+                使用内置后端（打包版自带，关闭后连接上面填写的地址）
+              </label>
+              <label class="row">
+                <input id="cfg-lan" type="checkbox" />
+                允许同一局域网的手机访问（开启后监听 0.0.0.0）
+              </label>
+              <p id="lan-url" class="hint"></p>
+              <p id="server-state" class="hint">本机服务：未启动</p>
+            </section>
+            <section id="notes" hidden><h3>笔记与编辑</h3>
+              <label>
+                笔记目录（与平台的 DRIVER_NOTES_DIR 一致）
+                <input id="cfg-dir" type="text" />
+              </label>
+              <label class="row">
+                <input id="cfg-readonly" type="checkbox" />
+                只读模式（禁用编辑和截图热键）
+              </label>
+              <label class="row">
+                <input id="cfg-template" type="checkbox" />
+                新建笔记套用骨架（定义 / 定理 / 易错点 / 例题）
+              </label>
+            </section>
+            <section id="screens"><h3>截图与课件</h3>
+              <label>
+                截图热键（点「录制」后按下想要的组合，至少带一个修饰键）
+                <span class="hotkey-row">
+                  <input id="cfg-hotkey" type="text" readonly placeholder="Control+Alt+P" />
+                  <button id="cfg-hotkey-record" type="button" class="secondary">录制</button>
+                </span>
+              </label>
+              <p id="hotkey-state" class="hint"></p>
+              <fieldset id="cfg-displays">
+                <legend>课件屏幕</legend>
+                <div class="display-heading">
+                  <label class="row"><input type="radio" name="course-display" value="" id="cfg-primary-display" />跟随系统主屏幕</label>
+                  <button type="button" class="secondary" id="cfg-refresh-displays">刷新预览</button>
+                </div>
+                <div id="cfg-display-options"></div>
+                <p id="cfg-display-status" class="hint" role="status"></p>
+              </fieldset>
+            </section>
+            <section id="models" hidden><h3>讨论助手</h3>
+              <label>
+                讨论助手
+                <select id="cfg-ai-mode"></select>
+              </label>
+              <div id="cfg-ai-profile">
+                <label>服务地址<input id="cfg-ai-base" type="url" /></label>
+                <label>模型 ID 或接入点 ID<input id="cfg-ai-model" type="text" /></label>
+                <label>模型 API Key<input id="cfg-ai-key" type="password" autocomplete="off" /></label>
+                <label class="row"><input id="cfg-ai-remove" type="checkbox" />移除此服务的密钥</label>
+              </div>
+              <p id="cfg-ai-help" class="hint"></p>
+              <button id="cfg-ai-test" type="button">保存设置并测试文字与看图</button>
+              <button id="cfg-clear-session" type="button">清除应用内网页登录状态</button>
+              <p id="cfg-ai-result" class="hint" role="status"></p>
+            </section>
           </div>
-          <div id="cfg-display-options"></div>
-          <p id="cfg-display-status" class="hint" role="status"></p>
-        </fieldset>
-        <label class="row">
-          <input id="cfg-bundle" type="checkbox" />
-          使用内置后端（打包版自带，勾掉就连下面填的地址）
-        </label>
-        <label class="row">
-          <input id="cfg-lan" type="checkbox" />
-          允许手机访问（同一 Wi-Fi；勾上后本机服务绑 0.0.0.0）
-        </label>
-        <p id="lan-url" class="hint"></p>
-        <label>
-          讨论助手
-          <select id="cfg-ai-mode"></select>
-        </label>
-        <div id="cfg-ai-profile">
-          <label>服务地址<input id="cfg-ai-base" type="url" /></label>
-          <label>模型 ID 或接入点 ID<input id="cfg-ai-model" type="text" /></label>
-          <label>模型 API Key<input id="cfg-ai-key" type="password" autocomplete="off" /></label>
-          <label class="row"><input id="cfg-ai-remove" type="checkbox" />移除此服务的密钥</label>
         </div>
-        <p id="cfg-ai-help" class="hint"></p>
-        <button id="cfg-ai-test" type="button">保存设置并测试文字与看图</button>
-        <button id="cfg-clear-session" type="button">清除应用内网页登录状态</button>
-        <p id="cfg-ai-result" class="hint" role="status"></p>
-        <p id="server-state" class="hint">本机服务：未启动</p>
         <div class="dialog-actions">
           <button id="cfg-cancel" type="button">取消</button>
           <button id="cfg-save" type="submit">保存</button>
@@ -303,6 +406,8 @@
     <script src="displays.js"></script>
     <script src="viewer.js"></script>
     <script src="assistant.js"></script>
+    <script src="reading.js"></script>
+    <script src="workspace.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

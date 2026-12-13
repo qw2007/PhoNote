@@ -17,7 +17,7 @@ function openDisplayChoices() {
   clearDisplayChoices();
   displayChoiceId = state.config.captureDisplayId || '';
   el('cfg-primary-display').checked = !displayChoiceId;
-  refreshDisplayChoices();
+  if (!el('screens').hidden) refreshDisplayChoices();
 }
 
 async function refreshDisplayChoices() {

@@ -60,7 +60,7 @@ function contextText() {
   const editor = el('note-body');
   switch (el('context-text').value) {
     case 'full': return editor.value;
-    case 'selection': return editor.value.slice(editor.selectionStart, editor.selectionEnd);
+    case 'selection': return editor.hidden ? readingSelection?.text || '' : editor.value.slice(editor.selectionStart, editor.selectionEnd);
     default: return '';
   }
 }
@@ -71,6 +71,7 @@ function assistantImage(id, src, index) {
   const preview = document.createElement('button');
   preview.type = 'button';
   preview.className = 'capture-preview';
+  preview.dataset.icon = 'zoom-in';
   preview.setAttribute('aria-label', `查看截图 ${index + 1} 大图`);
   preview.title = '查看大图';
   preview.addEventListener('click', () => openBoardImage(id).catch(fail));
@@ -80,6 +81,7 @@ function assistantImage(id, src, index) {
   preview.append(image);
   const label = document.createElement('label');
   label.className = 'capture-choice';
+  label.dataset.frame = String(index + 1).padStart(2, '0');
   const choice = document.createElement('input');
   choice.type = 'checkbox';
   choice.value = id;
@@ -98,7 +100,7 @@ function assistantImage(id, src, index) {
 
 function updateContextCount() {
   const count = state.openNote ? selectedCaptures().length : 0;
-  const chars = state.openNote ? contextText().length : 0;
+  const chars = state.openNote ? countCharacters(contextText()) : 0;
   const manual = isWebMode(activeAssistant()) || activeAssistant() === 'manual';
   el('context-count').textContent = manual
     ? `${chars} 字 · ${count} 张截图待手动粘贴`
@@ -115,6 +117,7 @@ function renderAssistant() {
   el('assistant-mode').disabled = busy;
   el('assistant-settings').disabled = busy;
   el('settings').disabled = busy;
+  el('start-ai').disabled = busy;
   el('assistant-composer').hidden = mode === 'off';
   el('discuss-input').disabled = disabled;
   el('discuss-send').textContent = manual ? '复制问题' : '发送';
@@ -328,7 +331,10 @@ async function replyAction(action) {
         if (action === 'apply') preview.result.edits.shift();
         preview.expected = change.body_md;
         state.openNote.body_md = change.body_md;
-        if (el('note-body').value === previous) el('note-body').value = change.body_md;
+        if (el('note-body').value === previous) {
+          el('note-body').value = change.body_md;
+          refreshBody();
+        }
         applied += change.applied.length;
         skipped += change.skipped.length;
       }
@@ -353,7 +359,7 @@ async function replyAction(action) {
 function bindAssistant() {
   const click = (id, fn) => el(id).addEventListener('click', () => Promise.resolve().then(fn).catch(fail));
   el('assistant-mode').addEventListener('change', () => chooseAssistant().catch(fail));
-  click('assistant-settings', () => { openSettings(); el('cfg-ai-mode').scrollIntoView({ block: 'center' }); });
+  click('assistant-settings', () => openSettings(null, 'models'));
   el('cfg-ai-mode').addEventListener('change', showProfile);
   el('cfg-bundle').addEventListener('change', () => {
     populateAssistants(el('cfg-ai-mode'), el('cfg-ai-mode').value, settingsExternal());

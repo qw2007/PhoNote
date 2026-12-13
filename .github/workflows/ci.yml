@@ -24,7 +24,7 @@ jobs:
           node --check main.js
           node --check preload.js
           for file in renderer/*.js desktop/*.js; do node --check "$file" || exit 1; done
-          node --check scripts/check-workspace.cjs
+          for file in scripts/*.cjs; do node --check "$file" || exit 1; done
 
       - name: 桌面助手、快捷键及手机访问测试
         run: |
@@ -76,6 +76,9 @@ jobs:
           test -f backend/sidecar.py
           test -f renderer/index.html
           test -f renderer/styles.css
+          for asset in sun.webp mountains.webp mark.svg space-grotesk.woff2 icons.css; do
+            test -s "renderer/assets/$asset" || exit 1
+          done
           test -f README.md
           test -f LICENSE
 

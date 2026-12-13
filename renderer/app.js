@@ -16,6 +16,7 @@ const state = {
 function say(message, kind = 'info') {
   const line = el('status');
   line.textContent = message;
+  line.title = message;
   line.classList.toggle('error', kind === 'error');
 }
 
@@ -45,7 +46,9 @@ function updateShortcutHints() {
 
 function captureHint() {
   const accelerator = (state.config && state.config.hotkey) || 'Control+Alt+P';
-  return `按 ${shortcutLabel(accelerator)} 截图，图片会进入这里`;
+  if (isReadonly()) return '只读模式下无法截图';
+  if (!state.hotkey?.registered) return '点击顶部的「截图」采集课件';
+  return `按 ${shortcutLabel(accelerator)} 截图，课件会暂存在这里`;
 }
 
 function isReadonly() {
@@ -73,6 +76,7 @@ async function loadTree() {
   state.tree = nodes;
   if (!findNode(state.treeSelection)) state.treeSelection = null;
   renderTree();
+  refreshLibrary();
 }
 
 function hint(text) {
@@ -115,7 +119,15 @@ function renderNodes(nodes, top = false) {
     const marker = document.createElement('span');
     marker.className = 'tree-marker';
     marker.setAttribute('aria-hidden', 'true');
-    row.append(marker, node.name);
+    if (hasChildren) marker.dataset.icon = 'chevron-right';
+    const type = document.createElement('span');
+    type.className = 'node-type';
+    type.dataset.icon = node.kind === 'note' ? 'file-text' : hasChildren && !collapsedFolders.has(node.id) ? 'folder-open' : 'folder';
+    type.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('span');
+    name.className = 'tree-label';
+    name.textContent = node.name;
+    row.append(marker, type, name);
     item.append(row);
     if (hasChildren) {
       const expanded = !collapsedFolders.has(node.id);
@@ -162,6 +174,7 @@ function updateTreeActions() {
   el('rename').disabled = !canChange;
   el('delete').disabled = !canChange;
   const destination = findNode(parentForCreation())?.name || '根目录';
+  el('destination').textContent = '存入 ' + destination;
   el('compose').title = `在「${destination}」中组成笔记`;
 }
 
@@ -234,11 +247,18 @@ async function imageUrl(image) {
   return dataUrl;
 }
 
+let bufferRequest = 0;
 async function loadBuffer() {
+  const request = ++bufferRequest;
   const captures = await api('GET', '/captures?limit=60&unused_only=true');
+  if (request !== bufferRequest) return;
   const container = el('buffer');
   container.replaceChildren();
-  el('buffer-count').textContent = captures.length ? `剩 ${captures.length} 张` : '空';
+  el('buffer-count').textContent = String(captures.length);
+  el('compose-form').hidden = el('pick-all').hidden = !captures.length || isReadonly();
+  const available = new Set(captures.map(capture => capture.capture_id));
+  for (const id of state.selected) if (!available.has(id)) state.selected.delete(id);
+  updatePicks();
   if (captures.length === 0) {
     container.append(hint(captureHint()));
     return;
@@ -246,19 +266,18 @@ async function loadBuffer() {
   for (const [index, capture] of captures.entries()) {
     const tile = document.createElement('button');
     tile.type = 'button';
+    tile.dataset.capture = capture.capture_id;
     tile.className = 'tile';
     tile.setAttribute('aria-label', `选择截图 ${index + 1}，${capture.width} × ${capture.height}`);
-    tile.setAttribute('aria-pressed', String(state.selected.has(capture.capture_id)));
-    if (state.selected.has(capture.capture_id)) {
-      tile.classList.add('selected');
-    }
+    tile.disabled = isReadonly();
     tile.title = `${capture.width}×${capture.height} · ${capture.bytes} 字节`;
     const image = document.createElement('img');
     image.alt = '';
-    image.src = (await imageUrl(capture)) || '';
+    const src = await imageUrl(capture);
+    if (request !== bufferRequest) return;
+    image.src = src || '';
     const badge = document.createElement('span');
     badge.className = 'badge';
-    badge.textContent = state.selected.has(capture.capture_id) ? '已选' : '选';
     tile.append(image, badge);
     tile.addEventListener('click', () => {
       if (state.selected.has(capture.capture_id)) {
@@ -266,13 +285,25 @@ async function loadBuffer() {
       } else {
         state.selected.add(capture.capture_id);
       }
-      const selected = state.selected.has(capture.capture_id);
-      tile.classList.toggle('selected', selected);
-      tile.setAttribute('aria-pressed', String(selected));
-      badge.textContent = selected ? '已选' : '选';
+      updatePicks();
     });
     container.append(tile);
   }
+  updatePicks();
+}
+
+function updatePicks() {
+  const order = [...state.selected];
+  const tiles = el('buffer').querySelectorAll('.tile');
+  for (const tile of tiles) {
+    const index = order.indexOf(tile.dataset.capture);
+    tile.classList.toggle('selected', index !== -1);
+    tile.setAttribute('aria-pressed', String(index !== -1));
+    tile.querySelector('.badge').textContent = index === -1 ? '' : String(index + 1);
+  }
+  el('pick-all').textContent = order.length && order.length === tiles.length ? '取消全选' : '全选';
+  el('compose').classList.toggle('ready', Boolean(order.length));
+  el('compose').textContent = order.length ? '组成笔记 · ' + order.length + ' 张' : '组成笔记';
 }
 
 // ---------------------------------------------------------------- 现有笔记区
@@ -288,7 +319,7 @@ function hasNoteEdits() {
 function showNoteTimestamp(timestamp) {
   const date = new Date(timestamp);
   el('note-meta').textContent = timestamp && Number.isFinite(date.getTime())
-    ? `最近保存于 ${date.toLocaleString('zh-CN', { hour12: false })}` : '';
+    ? date.toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short', hour12: false }) : '';
 }
 
 function renderSaveState() {
@@ -396,6 +427,7 @@ async function openNote(noteId) {
   el('note-title').textContent = note.name;
   showNoteTimestamp(note.updated_at);
   editor.value = note.body_md || '';
+  showDocument(note);
   saveFailed = false;
   renderSaveState();
 
@@ -470,6 +502,7 @@ async function rollbackLatest() {
     note.updated_at = restored.updated_at;
     showNoteTimestamp(note.updated_at);
     editor.value = note.body_md;
+    refreshBody();
     renderSaveState();
     say(`已回滚到版本 ${latest.revision_id}`);
   } finally {
@@ -517,7 +550,10 @@ function currentImageAnchor() {
 
 function selectedTextAnchor() {
   const editor = el('note-body');
-  const { selectionStart: start, selectionEnd: end, value } = editor;
+  const value = editor.value;
+  const start = editor.hidden ? readingSelection?.start : editor.selectionStart;
+  const end = editor.hidden ? readingSelection?.end : editor.selectionEnd;
+  if (!Number.isInteger(start) || !Number.isInteger(end)) return null;
   if (start === end || !value.slice(start, end).trim()) return null;
   return { type: 'text', quote: value.slice(start, end), offset: start,
     prefix: value.slice(Math.max(0, start - 32), start), suffix: value.slice(end, end + 32) };
@@ -562,6 +598,7 @@ function updateAnnotationComposer() {
 }
 
 function renderAnnotations(annotations) {
+  el('annotation-count').textContent = String(annotations.length);
   const container = el('annotations');
   container.replaceChildren();
   if (!annotations.length) {
@@ -581,9 +618,14 @@ function renderAnnotations(annotations) {
     const label = document.createElement('span');
     const scope = imageLink ? `截图 ${imageIndex + 1} · 定位区域` : textLink ? '文字 · 定位原文' :
       annotation.kind === 'note' ? '整篇' : '原位置不可定位';
-    label.textContent = `${scope} · ${annotation.created_at}`;
+    const date = new Date(annotation.created_at);
+    label.textContent = scope;
+    if (Number.isFinite(date.getTime())) label.title = date.toLocaleString('zh-CN');
     const remove = document.createElement('button');
-    remove.textContent = '删除';
+    remove.className = 'icon';
+    remove.dataset.icon = 'trash-2';
+    remove.setAttribute('aria-label', '删除批注');
+    remove.title = '删除批注';
     remove.disabled = isReadonly();
     remove.addEventListener('click', async () => {
       try {
@@ -613,6 +655,7 @@ function renderAnnotations(annotations) {
         const editor = el('note-body');
         const offset = locateTextAnchor(anchor, editor.value);
         if (offset < 0) { say('正文已修改，无法确定这段原文的位置'); return; }
+        setReading(false);
         editor.focus();
         editor.setSelectionRange(offset, offset + anchor.quote.length);
       });
@@ -672,6 +715,7 @@ async function addAnnotation(event) {
 
 function startTreeEdit(action, target = findNode(state.treeSelection)) {
   requireWrite();
+  setLibrary(true);
   if (treeSubmitting) return;
   if (action === 'rename' && !target) return say('先选一个目录或笔记');
   const parentId = parentForCreation();
@@ -758,15 +802,7 @@ async function deleteSelected() {
   await api('DELETE', `/nodes/${encodeURIComponent(target.id)}?recursive=false`);
   if (state.openNote?.id === target.id) {
     ++noteLoadSerial;
-    state.openNote = null;
-    resetAnnotationDraft();
-    updateAnnotationComposer();
-    renderSaveState();
-    resetAssistant();
-    renderAssistant();
-    renderAnnotations([]);
-    el('note').classList.add('hidden');
-    el('note-empty').classList.remove('hidden');
+    closeDocument();
   }
   if (state.treeSelection === target.id) state.treeSelection = target.parent_id;
   await loadTree();
@@ -777,7 +813,7 @@ async function deleteSelected() {
 async function composeNote() {
   requireWrite();
   if (state.selected.size === 0) {
-    say('先在图片区选至少一张图');
+    say('先在截图暂存区选至少一张图');
     return;
   }
   const button = el('compose');
@@ -824,7 +860,7 @@ async function captureNow() {
   const payload = await window.phonote.capture();
   state.previews.set(payload.capture.capture_id, payload.preview);
   await loadBuffer();
-  say(`已截图：${payload.capture.capture_id}`);
+  say('截图已放入暂存区');
 }
 
 // ---------------------------------------------------------------- 讨论区（P2）
@@ -870,7 +906,7 @@ async function loadDiscuss() {
   if (!messages.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
-    empty.textContent = '还没有消息。可以让 AI 总结，或直接提问。';
+    empty.textContent = '可以提问、总结课堂内容，或整理需要回看的段落。';
     box.replaceChildren(empty);
     return;
   }
@@ -884,7 +920,7 @@ function applyMode() {
   const readonly = isReadonly();
   if (readonly) closeTreeEdit();
   el('mode').textContent = readonly ? '只读模式' : '';
-  for (const id of ['capture', 'compose', 'save', 'new-folder', 'new-note', 'rename', 'delete']) {
+  for (const id of ['capture', 'compose', 'save', 'new-folder', 'new-note', 'rename', 'delete', 'start-course', 'start-note', 'start-capture']) {
     el(id).disabled = readonly;
   }
   if (!state.openNote) resetAnnotationDraft();
@@ -896,7 +932,7 @@ function applyMode() {
   renderAssistant();
 }
 
-function openSettings(mode) {
+function openSettings(mode, section = mode ? 'models' : 'screens') {
   el('cfg-base').value = state.config.apiBase || '';
   el('cfg-key').value = '';
   el('cfg-key').placeholder = state.config.hasApiKey ? '已保存，留空保留' : '可选';
@@ -911,11 +947,15 @@ function openSettings(mode) {
   showMobileUrl(state.server);
   populateAssistants(el('cfg-ai-mode'), mode || activeAssistant(), settingsExternal());
   showProfile();
+  showSettingsSection(section);
   el('settings-dialog').showModal();
   openDisplayChoices();
 }
 
 function showServer(status) {
+  const indicator = el('connection');
+  indicator.dataset.state = status?.status || 'unknown';
+  indicator.textContent = ({ ready: '本机服务', external: '外部服务', error: '服务异常', starting: '启动中' })[status?.status] || '未连接';
   const target = el('server-state');
   if (!target) {
     return;
@@ -978,23 +1018,29 @@ async function saveSettings(event) {
       (externalAssistant() && patch.apiKey)) {
     ++noteLoadSerial;
     ++treeSelectionSerial;
+    ++treeRequest;
+    ++bufferRequest;
     state.treeSelection = null;
+    state.tree = [];
     collapsedFolders.clear();
     closeTreeEdit();
-    state.openNote = null;
     state.blobs.clear();
     state.previews.clear();
     state.selected.clear();
-    el('note').classList.add('hidden');
-    el('note-empty').classList.remove('hidden');
-    resetAssistant();
+    el('buffer').replaceChildren();
+    el('buffer-count').textContent = '0';
+    el('compose-form').hidden = el('pick-all').hidden = true;
+    el('title').value = '';
+    closeDocument();
+    renderTree();
+    refreshLibrary();
+  } else {
+    if (state.openNote) el('note-body').readOnly = isReadonly();
+    applyMode();
   }
-  if (state.openNote) el('note-body').readOnly = isReadonly();
-  applyMode();
   state.hotkey = await window.phonote.hotkeyStatus();
   showHotkey(state.hotkey);
-  await reload();
-  say('设置已保存');
+  if (await reload()) say('设置已保存');
   if (test) {
     showProfile();
     await testAssistant();
@@ -1065,13 +1111,16 @@ function acceleratorOf(event) {
   return parts.join('+');
 }
 
+let stopRecording;
 function recordHotkey() {
+  if (stopRecording) return stopRecording();
   const button = el('cfg-hotkey-record');
   const input = el('cfg-hotkey');
   button.textContent = '按下组合…';
   const stop = () => {
     window.removeEventListener('keydown', onKey, true);
     button.textContent = '录制';
+    stopRecording = null;
   };
   function onKey(event) {
     event.preventDefault();
@@ -1089,6 +1138,7 @@ function recordHotkey() {
     stop();
     el('hotkey-state').textContent = `已录制 ${accelerator}，保存后生效`;
   }
+  stopRecording = stop;
   window.addEventListener('keydown', onKey, true);
 }
 
@@ -1097,6 +1147,9 @@ function showHotkey(status) {
   if (!target || !status) {
     return;
   }
+  const label = status.registered ? shortcutLabel(status.accelerator).replaceAll(' ', '') : '';
+  el('capture-key').textContent = label;
+  el('key-binding').textContent = label || (isReadonly() ? '只读模式' : '热键未生效');
   if (status.registered) {
     target.textContent = `生效中：${status.accelerator}`;
   } else if (status.error) {
@@ -1111,13 +1164,16 @@ function showHotkey(status) {
 async function reload() {
   try {
     await Promise.all([loadTree(), loadBuffer()]);
+    return true;
   } catch (error) {
     fail(error);
+    return false;
   }
 }
 
 async function boot() {
   state.config = await window.phonote.config();
+  bindWorkspace();
   await bindEditor();
   updateShortcutHints();
   applyMode();
@@ -1131,7 +1187,16 @@ async function boot() {
   });
 
   el('capture').addEventListener('click', () => captureNow().catch(fail));
-  el('compose').addEventListener('click', () => composeNote().catch(fail));
+  el('compose-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    composeNote().catch(fail);
+  });
+  el('pick-all').addEventListener('click', () => {
+    const tiles = el('buffer').querySelectorAll('.tile');
+    if (state.selected.size === tiles.length) state.selected.clear();
+    else for (const tile of tiles) state.selected.add(tile.dataset.capture);
+    updatePicks();
+  });
   el('save').addEventListener('click', () => saveNote().catch(fail));
   el('new-folder').addEventListener('click', () => startTreeEdit('folder'));
   el('new-note').addEventListener('click', () => startTreeEdit('note'));
@@ -1208,6 +1273,7 @@ async function boot() {
     if (savingAssistantSettings) event.preventDefault();
   });
   el('settings-dialog').addEventListener('close', () => {
+    stopRecording?.();
     clearDisplayChoices();
     el('cfg-ai-key').value = '';
     el('cfg-key').value = '';
@@ -1217,29 +1283,25 @@ async function boot() {
     try {
       state.previews.set(payload.capture.capture_id, payload.preview);
       await loadBuffer();
-      say(`已截图：${payload.capture.capture_id}`);
+      say('截图已放入暂存区');
     } catch (error) {
       fail(error);
     }
   });
   window.phonote.onError((message) => fail(message));
 
-  await reload();
+  const loaded = await reload();
   // 热键没注册上时不能装作正常：状态行直接说清楚，工具栏按钮仍可用。
-  const hotkeyText =
-    state.hotkey && state.hotkey.registered
-      ? `${state.hotkey.accelerator} 截图`
-      : `热键未生效（${(state.hotkey && state.hotkey.error) || '未知原因'}），可用「截图入缓冲区」按钮`;
   if (state.config.settingsWarning) {
     say(state.config.settingsWarning, 'error');
   } else if (state.server?.error) {
     say(state.server.error, 'error');
-  } else if (state.server && state.server.status === 'ready') {
-    say(`本机服务已就绪（:${state.server.port}）｜${hotkeyText}`);
   } else if (state.server && state.server.status === 'error') {
-    say(`本机服务启动失败：${state.server.error || '未知原因'}`);
-  } else {
-    say(`准备就绪：${hotkeyText}`);
+    say(`本机服务启动失败：${state.server.error || '未知原因'}`, 'error');
+  } else if (!isReadonly() && !state.hotkey?.registered) {
+    say(`热键未生效（${state.hotkey?.error || '未知原因'}），仍可点击「截图」`, 'error');
+  } else if (loaded) {
+    say('工作台已就绪');
   }
 }
 

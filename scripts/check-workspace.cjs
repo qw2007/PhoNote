@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron: electron } = require('playwright-core');
+const { checkInterface } = require('./check-interface.cjs');
 
 async function chooseDisplay(page) {
   await page.locator('#settings').click();
@@ -107,6 +108,7 @@ async function checkWorkspace(app, notesDir) {
   await page.getByRole('treeitem', { name: course, exact: true }).press('Enter');
   await tiles.first().press('Space');
   await tiles.nth(1).press('Space');
+  assert.deepEqual(await tiles.locator('.badge').allTextContents(), ['1', '2']);
   await page.locator('#title').fill(example);
   await page.locator('#compose').click();
   await open(example);
@@ -115,6 +117,7 @@ async function checkWorkspace(app, notesDir) {
   assert.equal(tree.length, 1);
   assert.equal(tree[0].name, course);
   assert.deepEqual(tree[0].children.map(node => node.name).sort(), [draft, example].sort());
+  await checkInterface(page, example);
 
   const editor = page.locator('#note-body');
   const text = '老师补充：区分割线与切线。';
@@ -187,6 +190,7 @@ async function main() {
     app = await electron.launch(options);
     const page = await app.firstWindow();
     await page.locator('#tree [role="tree"]').waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-palette'), 'mist');
     assert.equal(await page.evaluate(() => window.phonote.config().then(c => c.captureDisplayId)), displayId);
     const saved = await page.evaluate(id => window.phonote.rest({ method: 'GET', path: '/notes/' + id }), id);
     assert.equal(saved.body_md, lastEdit);
@@ -205,7 +209,7 @@ async function main() {
     await page.keyboard.press('Escape');
     await closeWindow(app);
     app = null;
-    console.log('通过：课程归档、截图成笔记、保存重开、面板偏好、板书缩放翻页、区域批注定位');
+    console.log('通过：课程归档、截图顺序、搜索与最近笔记、阅读与专注、保存重开、布局与配色、板书缩放及批注定位');
   } finally {
     try {
       if (app) await app.close();

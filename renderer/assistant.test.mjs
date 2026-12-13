@@ -18,6 +18,7 @@ function workspace(rest) {
   const context = vm.createContext({
     el, state, api: rest, noteLoadSerial: 1, requireWrite() {}, say() {}, async flushNoteEdits() {},
     navigator: { clipboard: { writeText: (text) => writes.push(text) } },
+    refreshBody() { el('reader').textContent = el('note-body').value; },
   });
   vm.runInContext(assistant, context);
   vm.runInContext('renderAssistant = () => {}; drawPreview = () => {};', context);
@@ -85,4 +86,5 @@ test('multi-edit confirmation pins the note and chains each expected body', asyn
   await ui.run("replyAction('apply')");
   assert.deepEqual(sent, [['/notes/first/apply', 'save me'], ['/notes/first/apply', 'save meA']]);
   assert.equal(ui.el('note-body').value, 'save meAB');
+  assert.equal(ui.el('reader').textContent, 'save meAB');
 });

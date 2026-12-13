@@ -21,13 +21,12 @@ if (-not (Test-Path $backendInfo)) { throw "找不到后端构建来源信息：
 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-Copy-Item (Join-Path $electronDist "*") $out -Recurse -Force
+Get-ChildItem -LiteralPath $electronDist | Where-Object { $_.Name -ne "electron.exe" } | Copy-Item -Destination $out -Recurse -Force
 
-# electron.exe → PhoNote.exe
-$exeOld = Join-Path $out "electron.exe"
+# 保留原始 Electron 发行版，在输出目录生成带 PhoNote 图标和版本信息的启动程序。
 $exeNew = Join-Path $out "PhoNote.exe"
-if (-not (Test-Path $exeOld)) { throw "发行版里没有 electron.exe" }
-Move-Item $exeOld $exeNew -Force
+node (Join-Path $PSScriptRoot "brand-portable.cjs")
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exeNew)) { throw "生成便携版启动程序失败" }
 
 $appDir = Join-Path $out "resources\app"
 New-Item -ItemType Directory -Force -Path $appDir | Out-Null
@@ -41,6 +40,7 @@ Copy-Item (Join-Path $root "desktop\*.js") (Join-Path $appDir "desktop") -Force
 Copy-Item (Join-Path $root "renderer\*.js") (Join-Path $appDir "renderer") -Force
 Copy-Item (Join-Path $root "renderer\*.html") (Join-Path $appDir "renderer") -Force
 Copy-Item (Join-Path $root "renderer\*.css") (Join-Path $appDir "renderer") -Force
+Copy-Item -LiteralPath (Join-Path $root "renderer\assets") -Destination (Join-Path $appDir "renderer") -Recurse -Force
 Copy-Item $backend (Join-Path $appDir "backend\bin") -Force
 Copy-Item $backendInfo (Join-Path $appDir "backend\bin") -Force
 
