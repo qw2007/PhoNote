@@ -108,6 +108,19 @@ test('dirty close waits for the pending draft before re-requesting window close'
   ui.handlers.beforeunload({ preventDefault() { assert.fail('saved close was blocked'); } });
 });
 
+test('close reports a failed lecture pause independently of a saved note', async () => {
+  const ui = workspace(async () => ({ updated_at: 'now' }));
+  ui.run(`window.confirm = text => { window.warning = text; return false; };
+    state.classroom = { pauseOnClose: async () => { throw Error('offline'); } };`);
+  ui.type('这段正文已保存');
+  await ui.handlers.close();
+  assert.match(ui.run('window.warning'), /暂停课堂/);
+  assert.doesNotMatch(ui.run('window.warning'), /放弃未保存的正文/);
+  assert.equal(ui.label(), '已保存');
+  assert.equal(ui.editor.readOnly, false);
+  assert.ok(!ui.handlers.closed);
+});
+
 test('cancelling discard after a close-time failure preserves an editable draft', async () => {
   const ui = workspace(async () => { throw Error('offline'); });
   ui.type('保留待重试');

@@ -46,11 +46,18 @@ function setLibrary(open, remember = false) {
   for (const toggle of panelButtons) {
     const panel = document.getElementById(toggle.getAttribute('aria-controls'));
     const close = panel.querySelector('[data-close-panel]');
-    showPanel(toggle, !overlay.matches && preferredLayout(panel.id));
+    showPanel(toggle, !overlay.matches && !toggle.hidden && preferredLayout(panel.id));
     toggle.addEventListener('click', () => {
       const expanded = panel.hidden;
+      if (expanded) {
+        if (document.body.classList.contains('focused')) setFocusMode(false);
+        // The timeline needs a full-height scroll area. Existing AI and
+        // annotation preferences are left intact when reviewing a class.
+        if (panel.id === 'timeline-panel') dismissTools();
+        else showPanel(document.getElementById('toggle-timeline'), false);
+      }
       showPanel(toggle, expanded);
-      if (!overlay.matches) rememberLayout(panel.id, expanded);
+      if (!overlay.matches && panel.id !== 'timeline-panel') rememberLayout(panel.id, expanded);
       if (compact.matches) syncLayout();
       if (expanded) {
         const first = panel.querySelector('[data-panel-start]:enabled') || close;
@@ -66,7 +73,7 @@ function setLibrary(open, remember = false) {
   libraryButton.addEventListener('click', () => setLibrary(libraryButton.getAttribute('aria-expanded') !== 'true', true));
   overlay.addEventListener('change', () => {
     for (const toggle of panelButtons) {
-      showPanel(toggle, !overlay.matches && preferredLayout(toggle.getAttribute('aria-controls')));
+      showPanel(toggle, !overlay.matches && !toggle.hidden && preferredLayout(toggle.getAttribute('aria-controls')));
     }
     syncLayout();
   });

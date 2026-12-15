@@ -16,6 +16,8 @@
     <link rel="stylesheet" href="tree.css" />
     <link rel="stylesheet" href="displays.css" />
     <link rel="stylesheet" href="viewer.css" />
+    <link rel="stylesheet" href="classroom.css" />
+    <link rel="stylesheet" href="workbench.css" />
   </head>
   <body>
     <header class="toolbar">
@@ -31,7 +33,9 @@
       </button>
       <div class="spacer"></div>
       <span id="mode"></span>
+      <button type="button" id="live-lecture" hidden title="回到当前课堂"><time>00:00</time></button>
       <div id="panel-switches" role="group" aria-label="工作区面板">
+        <button id="toggle-timeline" data-icon="history" type="button" aria-controls="timeline-panel" aria-expanded="false" aria-label="课堂时间轴" title="课堂时间轴（Ctrl+Shift+L）" hidden><span>时间轴</span></button>
         <button id="toggle-discuss" data-icon="sparkles" type="button" aria-controls="pane-discuss" aria-expanded="false" aria-label="问 AI" title="问 AI"><span>问 AI</span></button>
         <button id="toggle-annotations" data-icon="message-square-text" type="button" aria-controls="annotation-sidebar" aria-expanded="false" aria-label="批注" title="批注"><span>批注</span></button>
       </div>
@@ -84,6 +88,7 @@
         </div>
       </section>
 
+      <div id="resize-library" class="splitter" role="separator" aria-orientation="vertical" aria-controls="library" aria-label="调整课程侧栏宽度" tabindex="0" title="拖动或按方向键调整宽度，双击还原"></div>
       <section class="col-center" id="pane-note" aria-label="笔记工作区">
         <section id="note-empty">
           <div class="panorama welcome">
@@ -93,26 +98,48 @@
               <h1>PhoNote</h1>
               <p>截下这一帧，记住这一课。</p>
               <div class="start-actions">
-                <button id="start-capture" class="primary" data-icon="scan-line">截取课件</button>
+                <button id="start-lecture" class="primary" data-icon="play">开始上课</button>
                 <button id="start-note" data-icon="square-pen">新建笔记</button>
+                <button id="start-capture" class="icon" title="截取课件" aria-label="截取课件" data-icon="scan-line"></button>
               </div>
-              <div class="study-line" title="在前台打开笔记时计时。回到工作台或连续 5 分钟无操作时暂停。">
+              <div class="study-line" title="上课期间持续计时，普通阅读时离开窗口或空闲 5 分钟暂停。">
                 今日已学习<span class="study-rule"></span><time data-study>00:00:00</time>
               </div>
             </div>
             <div class="timepiece" id="home-clock"></div>
           </div>
           <div class="home-content">
-            <div class="pane-heading">
-              <h2 id="return-title">开始学习</h2>
-              <button id="browse" data-icon="search" class="quiet">查找笔记</button>
-            </div>
-            <div id="return-list"></div>
-            <div id="start-list">
-              <button id="start-course" data-icon="folder-plus"><strong>为课程建一个目录</strong><span>选中目录后，新笔记会归到这门课。</span></button>
-              <button id="start-screen" data-icon="monitor"><strong>选择课件屏幕</strong><span>双屏上课时，只截取播放课件的那块屏幕。</span></button>
-              <button id="start-ai" data-icon="sparkles"><strong>选择讨论助手</strong><span>登录 DeepSeek 或豆包网页版，也可以连接 API。</span></button>
-            </div>
+            <section class="recent-section" aria-labelledby="return-title">
+              <div class="pane-heading">
+                <h2 id="return-title">开始学习</h2>
+                <div class="pane-actions">
+                  <div class="switch" id="recent-views" role="group" aria-label="最近笔记布局" hidden>
+                    <button id="view-list" type="button" aria-pressed="true" aria-label="列表视图" title="列表视图" data-icon="list"></button>
+                    <button id="view-covers" type="button" aria-pressed="false" aria-label="封面视图" title="封面视图" data-icon="images"></button>
+                  </div>
+                  <button id="browse" data-icon="search" class="icon" aria-label="查找笔记" title="查找笔记"></button>
+                </div>
+              </div>
+              <div id="return-list"></div>
+              <div id="start-list">
+                <button id="start-course" data-icon="folder-plus"><strong>新建课程目录</strong><span>让笔记和板书按课程归档</span></button>
+                <button id="start-screen" data-icon="monitor"><strong>选择课件屏幕</strong><span>双屏上课时只截课件所在的屏幕</span></button>
+                <button id="start-ai" data-icon="sparkles"><strong>设置讨论助手</strong><span>登录 DeepSeek、豆包或连接 API</span></button>
+              </div>
+            </section>
+            <section id="week-panel" aria-labelledby="week-title">
+              <div class="pane-heading">
+                <h2 id="week-title">近七天</h2>
+                <span id="week-days"></span>
+              </div>
+              <div class="week-info"><strong id="week-total"></strong><span id="week-detail"></span></div>
+              <div id="week-chart" role="group" aria-label="每日学习时长"></div>
+            </section>
+            <button type="button" id="lecture-recap" data-icon="history" hidden>
+              <span>回看上节课 <time id="recap-time"></time></span>
+              <strong id="recap-title"></strong>
+              <span id="recap-stats"></span>
+            </button>
           </div>
         </section>
         <article id="note" class="note hidden">
@@ -167,7 +194,50 @@
         </article>
       </section>
 
-      <aside class="tools" aria-label="复习工具">
+      <div id="resize-tools" class="splitter" role="separator" aria-orientation="vertical" aria-controls="workspace-tools" aria-label="调整复习侧栏宽度" tabindex="0" title="拖动或按方向键调整宽度，双击还原"></div>
+      <aside class="tools" id="workspace-tools" aria-label="复习工具">
+        <section class="pane" id="timeline-panel" aria-label="课堂时间轴" hidden>
+          <div class="pane-heading">
+            <h2 data-icon="history">课堂时间轴</h2>
+            <button class="icon" type="button" data-icon="x" data-close-panel="toggle-timeline" aria-label="收起课堂时间轴" title="收起课堂时间轴"></button>
+          </div>
+          <button type="button" id="back-to-lecture" data-icon="chevron-left" hidden>回到进行中的课堂</button>
+          <div id="timeline-head" hidden>
+            <div class="lesson-byline">
+              <span id="lesson-state"></span>
+              <select id="lesson-history" aria-label="选择这篇笔记的课堂"></select>
+            </div>
+            <div class="lesson-counter">
+              <time id="lesson-duration">00:00</time>
+              <div class="pane-actions">
+                <button type="button" id="lecture-pause" class="icon" data-icon="pause" aria-label="暂停上课" title="暂停上课"></button>
+                <button type="button" id="lecture-end">下课</button>
+              </div>
+            </div>
+            <div class="cue-track" id="cue-track">
+              <div class="cue-rail" aria-hidden="true"></div>
+              <input id="timeline-scrub" type="range" aria-label="浏览课堂节点，按回车打开" min="0" max="1000" value="0" />
+            </div>
+            <div id="timeline-summary">
+              <span id="board-total"></span>
+              <button type="button" class="quiet" id="next-question" title="定位下一个未解决的疑问"></button>
+            </div>
+          </div>
+          <div class="events-bar" hidden>
+            <div class="switch" role="group" aria-label="筛选课堂记录">
+              <button type="button" data-filter="all" aria-pressed="true">全部</button>
+              <button type="button" data-filter="capture" aria-pressed="false">板书</button>
+              <button type="button" data-filter="question" aria-pressed="false">疑问</button>
+            </div>
+            <button type="button" class="quiet" id="last-event">最新</button>
+          </div>
+          <div id="timeline-events" aria-label="课堂记录" role="list"></div>
+          <div id="timeline-actions" hidden>
+            <button type="button" id="lecture-mark" data-icon="bookmark" title="快速标记重点（Ctrl+M）">标记重点</button>
+            <button type="button" id="lecture-question" data-icon="message-square-text">记疑问</button>
+          </div>
+          <button type="button" id="begin-lecture" class="primary" data-icon="play" hidden>开始上课</button>
+        </section>
         <div class="pane" id="pane-discuss" hidden>
           <div class="pane-heading">
             <h2 data-icon="sparkles">问 AI</h2>
@@ -243,8 +313,11 @@
         <dl>
           <dt>截取课件</dt><dd><kbd id="key-binding"></kbd></dd>
           <dt>查找课程或笔记</dt><dd><kbd>Ctrl + K</kbd></dd>
+          <dt>运行命令</dt><dd><kbd>Ctrl + Shift + P</kbd></dd>
           <dt>显示或收起课程</dt><dd><kbd>Ctrl + B</kbd></dd>
           <dt>切换专注模式</dt><dd><kbd>Ctrl + Shift + F</kbd></dd>
+          <dt>课堂时间轴</dt><dd><kbd>Ctrl + Shift + L</kbd></dd>
+          <dt>标记课堂重点</dt><dd><kbd>Ctrl + M</kbd></dd>
           <dt>立即保存</dt><dd><kbd>Ctrl + S</kbd></dd>
           <dt>重命名所选项</dt><dd><kbd>F2</kbd></dd>
           <dt>板书翻页</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
@@ -263,7 +336,7 @@
           <p class="hint">拖动圆盘调整光景，按 Enter 恢复同步。</p>
           <div class="study-line">今日已学习<span class="study-rule"></span><time data-study>00:00:00</time></div>
           <label><input id="study-enabled" type="checkbox" aria-describedby="study-hint" />自动记录学习时长</label>
-          <p class="hint" id="study-hint">笔记在前台时计时，连续 5 分钟无操作后暂停。</p>
+          <p class="hint" id="study-hint">上课时切到播放器也计时。平时只记录前台阅读，空闲 5 分钟后暂停。仅在本机保留近七天的累计时长。</p>
           <label><input id="hide-cover" type="checkbox" />精简笔记封面</label>
         </div>
       </div>
@@ -306,15 +379,49 @@
       </button>
     </template>
 
+    <aside id="note-preview" role="tooltip" hidden></aside>
     <dialog id="finder" aria-label="搜索课程和笔记">
       <div class="finder-head" data-icon="search">
         <input type="search" id="query" maxlength="200" placeholder="搜索课程、标题或正文…" aria-label="搜索课程、标题或正文" autocomplete="off" autofocus role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true" />
         <button type="button" class="icon" id="finder-close" data-icon="x" aria-label="关闭搜索"></button>
       </div>
       <div id="matches" role="listbox" aria-label="搜索结果"></div>
-      <div class="finder-foot"><span id="result-count" role="status"></span><span>↑ ↓ 选择　 Enter 打开　 Esc 关闭</span></div>
+      <div class="finder-foot"><span id="result-count" role="status"></span><button type="button" id="commands" class="quiet">运行命令</button><span>↑ ↓ 选择　 Enter 打开　 Esc 关闭</span></div>
     </dialog>
 
+    <dialog id="start-dialog" class="lesson-dialog" aria-labelledby="start-title">
+      <form id="start-form">
+        <h2 id="start-title">开始一节课</h2>
+        <label>存入课程<select id="lesson-course"></select></label>
+        <label>笔记标题<input type="text" id="lesson-name" maxlength="200" required autofocus autocomplete="off" /></label>
+        <p>上课时，主动截取的课件会按时间放进这篇笔记。切到播放器后继续计时，暂停期间的截图只进暂存区。</p>
+        <div class="lesson-buttons">
+          <button type="button" data-cancel-lesson>取消</button>
+          <button id="new-lecture" type="submit" class="primary" data-icon="play">开始上课</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="event-dialog" class="lesson-dialog" aria-labelledby="event-title">
+      <form id="event-form">
+        <h2 id="event-title">记下疑问</h2>
+        <textarea id="event-label" rows="3" aria-label="课堂标记内容" maxlength="500" required autofocus></textarea>
+        <p id="event-hint"></p>
+        <div class="lesson-buttons">
+          <button id="event-delete" type="button" class="quiet" data-icon="trash-2" hidden>删除</button>
+          <button type="button" data-cancel-lesson>取消</button>
+          <button id="event-save" type="submit" class="primary">保存</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="end-dialog" class="lesson-dialog" aria-labelledby="end-title">
+      <h2 id="end-title">结束这节课？</h2>
+      <p id="end-summary"></p>
+      <p>下课后仍能打开时间轴回看板书、整理疑问。</p>
+      <div class="lesson-buttons">
+        <button type="button" data-cancel-lesson>继续上课</button>
+        <button type="button" id="end-confirm" class="primary">确认下课</button>
+      </div>
+    </dialog>
     <dialog id="order-dialog" aria-labelledby="order-title">
       <div class="pane-heading">
         <h2 id="order-title">调整截图顺序</h2>
@@ -481,6 +588,9 @@
     <script src="daylight.js"></script>
     <script src="timepiece.js"></script>
     <script src="captures.js"></script>
+    <script src="timeline.js"></script>
+    <script src="classroom.js"></script>
+    <script src="workbench.js"></script>
     <script src="workspace.js"></script>
     <script src="app.js"></script>
   </body>

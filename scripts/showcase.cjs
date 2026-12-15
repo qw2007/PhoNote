@@ -16,7 +16,7 @@ async function seedCourse({ title, notesDir }) {
   const post = (path, body) => bridge.rest({ method: 'POST', path, body });
   const add = (kind, name, parent_id) => post('/nodes', { kind, name, parent_id });
   const math = await add('folder', '高等数学');
-  await add('note', '第 1 讲 · 极限与连续', math.id);
+  const first = await add('note', '第 1 讲 · 极限与连续', math.id);
 
   // Four 16:9 lecture frames. For f(x)=x², the secant through 1 and 1+h
   // has slope 2+h; the tangent at x=a has slope 2a.
@@ -96,7 +96,7 @@ async function seedCourse({ title, notesDir }) {
       '把切点换成 Q (2, 4)，试着独立写出切线方程。',
     ].join('\n'),
   });
-  await add('note', '第 3 讲 · 微分与近似', math.id);
+  const third = await add('note', '第 3 讲 · 微分与近似', math.id);
   for (const [course, lesson] of [['线性代数', '矩阵与线性变换'], ['大学物理', '简谐运动与相位'], ['数据结构', '二叉树的遍历']]) {
     const folder = await add('folder', course);
     await add('note', lesson, folder.id);
@@ -105,6 +105,7 @@ async function seedCourse({ title, notesDir }) {
   await post(annotations, { kind: 'image', anchor: { type: 'rect', capture_id: captures[0],
     rect: [0.035, 0.765, 0.30, 0.123] }, color: 'yellow', body_md: '为什么可以约去 h？点这里回看板书。' });
   await post(annotations, { kind: 'note', color: 'blue', body_md: '复习时，把切点换成 (2, 4) 再算一遍。' });
+  return { recent: [note.id, third.id, first.id], captures };
 }
 
 async function withDemo(run, executable = process.argv[2] || 'dist/PhoNote-win32-x64/PhoNote.exe') {
@@ -121,16 +122,67 @@ async function withDemo(run, executable = process.argv[2] || 'dist/PhoNote-win32
       await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size), [width, height]);
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false });
     }
+    let sample;
     async function seed() {
-      await page.evaluate(seedCourse, { title, notesDir });
+      sample = await page.evaluate(seedCourse, { title, notesDir });
       await page.reload();
       await page.locator('#buffer img').nth(1).waitFor();
     }
-    await run({ page, resize, seed, cdp, title });
+    const seedLecture = () => demoLecture(page, notesDir, sample);
+    await run({ page, resize, seed, cdp, title, app, seedLecture });
   } finally {
     if (app) await app.close();
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
   }
+}
+
+// Optional, fictional 42-minute lesson for the README and screen recording.
+// The path comes only from the mkdtemp profile above. Normal desktop tests
+// use seed() without the demo clock or sample study totals.
+async function demoLecture(page, notesDir, sample) {
+  assert.ok(sample, 'Seed the disposable course before adding a sample lecture');
+  const { id, events } = await page.evaluate(async ({ notesDir, recent, captures }) => {
+    if ((await window.phonote.config()).notesDir !== notesDir) throw Error('Refusing to populate a real library');
+    const send = (method, path, body) => window.phonote.rest({ method, path, body });
+    const note = '/notes/' + recent[0];
+    await send('PUT', '/notes/' + recent[1] + '/images', { expected_capture_ids: [], capture_ids: [captures[2]] });
+    const lecture = await send('POST', note + '/lectures');
+    const path = '/lectures/' + lecture.id;
+    const record = body => send('POST', path + '/events', body);
+    await record({ kind: 'capture', capture_id: captures[0] });
+    await record({ kind: 'mark', label: '让点 Q 沿曲线向 P 靠近' });
+    await record({ kind: 'question', label: '为什么不能直接代入 h = 0？' });
+    await record({ kind: 'capture', capture_id: captures[1] });
+    await send('POST', note + '/annotations', { kind: 'note', color: 'yellow', body_md: '先约去 h，再取极限。' });
+    await record({ kind: 'mark', label: '试着求点 (2, 4) 处的切线方程' });
+    await send('POST', path + '/end');
+    const days = Object.keys(Daylight.studyWeek(new Date(), {}, 0));
+    const minutes = [46, 78, 0, 52, 114, 72, 95];
+    const week = Object.fromEntries(days.map((day, i) => [day, minutes[i] * 60000]));
+    localStorage.setItem('phonote.study.week', JSON.stringify(week));
+    localStorage.setItem('phonote.study.today', JSON.stringify({ date: days[6], ms: week[days[6]] }));
+    localStorage.setItem('phonote.daylight', '1050');
+    localStorage.setItem('phonote.recent', JSON.stringify(recent));
+    for (const id of ['pane-discuss', 'annotation-sidebar']) rememberLayout(id, false);
+    return send('GET', path);
+  }, { ...sample, notesDir });
+  const seconds = [198, 585, 1122, 1330, 1590, 2357];
+  assert.equal(events.length, seconds.length);
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(path.join(notesDir, 'phonote.db'));
+  try {
+    db.exec('PRAGMA busy_timeout = 3000; BEGIN IMMEDIATE');
+    const shift = db.prepare('UPDATE lecture_events SET offset_ms=? WHERE id=? AND lecture_id=?');
+    events.forEach((event, i) => shift.run(seconds[i] * 1000, event.id, id));
+    const duration = 2538000;
+    db.prepare("UPDATE lectures SET started_at=?, elapsed_ms=? WHERE id=? AND status='ended'")
+      .run(new Date(Date.now() - duration).toISOString(), duration, id);
+    db.exec('COMMIT');
+  } finally { db.close(); }
+  await page.reload();
+  await page.locator('#lecture-recap').waitFor();
+  await page.locator('#return-list img[src]').nth(1).waitFor();
+  assert.equal(await page.locator('#recap-time').innerText(), '42:18');
 }
 
 async function captureDaylight(page) {
@@ -174,7 +226,7 @@ async function captureDaylight(page) {
   await select(1050);
 }
 
-async function showcase({ page, resize, seed }) {
+async function showcase({ page, resize, seed, seedLecture }) {
   await resize(1440, 950, 1.5);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const shot = async name => {
@@ -204,6 +256,16 @@ async function showcase({ page, resize, seed }) {
   await page.locator('.annotation-locate').first().click();
   await page.locator('#board-mark').waitFor();
   await shot('board-annotation');
+  await page.locator('#board-close').click();
+  await page.locator('#home').click();
+  await page.locator('#note-empty').waitFor();
+  await seedLecture();
+  await shot('study-workbench');
+  await page.locator('#lecture-recap').click();
+  await page.locator('#timeline-events [data-kind=capture] img[src]').nth(1).waitFor();
+  await page.locator('#reader blockquote').waitFor();
+  await page.locator('#next-question').click();
+  await shot('lecture-timeline');
 }
 
 if (require.main === module) withDemo(showcase).catch(error => { console.error(error); process.exitCode = 1; });

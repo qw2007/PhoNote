@@ -6,6 +6,41 @@ import vm from 'node:vm';
 const api = vm.runInNewContext(readFileSync(new URL('./daylight.js', import.meta.url), 'utf8') + '\nDaylight');
 const { clock, minutes, readMinute, minuteAt, step, skyAt, studyClock, elapsed } = api;
 
+test('a background class tolerates a one-minute timer tick but ignores a suspended clock', () => {
+  const start = new Date(2026, 11, 15, 9);
+  const sample = studyClock(null, start);
+  const step = ms => sample(new Date(+start + ms), ms, true, false, true);
+  step(0);
+  assert.equal(step(60000).ms, 60000);
+  assert.equal(step(151000).ms, 60000);
+});
+
+test('an explicit class counts beyond five minutes away from the desk, stopping on pause', () => {
+  const start = new Date(2026, 11, 15, 9);
+  const sample = studyClock(null, start);
+  for (let ms = 0; ms <= 400000; ms += 10000) {
+    sample(new Date(+start + ms), ms, true, false, true);
+  }
+  assert.equal(sample(new Date(+start + 401000), 401000, false).ms, 401000);
+  assert.equal(sample(new Date(+start + 411000), 411000, false).ms, 401000);
+  const leave = studyClock(null, start);
+  leave(start, 0, true, false, true);
+  leave(new Date(+start + 1000), 1000, true, true, false);
+  for (let ms = 2000; ms <= 320000; ms += 1000) leave(new Date(+start + ms), ms, true);
+  assert.equal(leave(new Date(+start + 321000), 321000, true).ms, 301000);
+});
+
+test('a seven-day local history expires old days and ignores malformed data', () => {
+  assert.equal(typeof api.studyWeek, 'function');
+  const week = api.studyWeek(new Date(2026, 0, 2, 8), {
+    '2025-12-26': 400, '2025-12-27': 9000, '2025-12-28': '10',
+    '2025-12-30': -1, '2026-01-01': 60000, '2026-01-02': 31000, '2026-01-03': 1000,
+  }, 41000);
+  assert.deepEqual(Object.keys(week), ['2025-12-27','2025-12-28','2025-12-29','2025-12-30','2025-12-31','2026-01-01','2026-01-02']);
+  assert.deepEqual(Object.values(week), [9000,0,0,0,0,60000,41000]);
+  assert.deepEqual(Object.values(api.studyWeek(new Date(2026, 0, 2), null, 0)), [0,0,0,0,0,0,0]);
+});
+
 test('the noon-up dial resolves all 288 five-minute graduations, including midnight', () => {
   for (let m = 0; m < 1440; m += 5) {
     const angle = Math.PI * m / 720;

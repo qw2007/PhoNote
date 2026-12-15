@@ -120,8 +120,13 @@ function bindDaylight() {
 
 function bindStudyTime(renderScene) {
   const key = 'phonote.study.today';
+  const historyKey = 'phonote.study.week';
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Start with zero. */ }
+  let week;
+  try { week = JSON.parse(localStorage.getItem(historyKey)); } catch { /* Start with today. */ }
+  // Upgrade the previous one-day counter without reconstructing older activity.
+  if (saved?.date && !week) week = { [saved.date]: saved.ms };
   const sample = Daylight.studyClock(saved, new Date());
   const enabled = el('study-enabled');
   enabled.checked = preferredLayout('study-enabled', true);
@@ -132,9 +137,11 @@ function bindStudyTime(renderScene) {
 
   function update(interaction = false, save = false) {
     const now = new Date();
-    const eligible = inNote && enabled.checked && document.hasFocus() && !document.hidden &&
+    const status = state.classroom?.status;
+    const attending = status === 'running';
+    const reading = !status && inNote && document.hasFocus() && !document.hidden &&
       !el('settings-dialog').open && !el('finder').open;
-    const current = sample(now, performance.now(), eligible, interaction);
+    const current = sample(now, performance.now(), enabled.checked && (reading || attending), interaction, attending);
     const changedDay = current.date !== lastDay;
     if (changedDay) {
       el('today').textContent = now.toLocaleDateString('zh-CN', {
@@ -151,9 +158,14 @@ function bindStudyTime(renderScene) {
       if (counter.textContent !== shown) counter.textContent = shown;
     }
     if (changedDay || current.ms - persisted >= 10000 || (current.ms !== persisted && (save || !running))) {
-      try { localStorage.setItem(key, JSON.stringify({ date: current.date, ms: current.ms })); } catch { /* Session only. */ }
+      week = Daylight.studyWeek(now, week, current.ms);
+      try {
+        localStorage.setItem(key, JSON.stringify({ date: current.date, ms: current.ms }));
+        localStorage.setItem(historyKey, JSON.stringify(week));
+      } catch { /* Session only. */ }
       persisted = current.ms;
     }
+    renderStudyWeek(week, current, changedDay);
     renderScene(now);
     clearTimeout(timer);
     // Wake once per displayed second during study, and once a minute at rest.

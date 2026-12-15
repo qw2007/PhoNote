@@ -100,24 +100,37 @@ const Daylight = (() => {
     let date = day(now);
     let ms = saved?.date === date && Number.isFinite(saved.ms) && saved.ms >= 0 && saved.ms <= 25 * 3600000 ? saved.ms : 0;
     let previous, wall, active = false, idleAt = 0;
-    return function sample(now, tick, eligible, interaction = false) {
+    return function sample(now, tick, eligible, interaction = false, attending = false) {
       const today = day(now);
       if (date !== today) {
         ms = 0;
         date = today;
       }
       const gap = now.getTime() - wall;
-      if (active && gap >= 0 && gap < 30000 && tick >= previous && tick - previous < 30000) {
+      // A background class can be throttled to one timer wake per minute.
+      // Match the server's checkpoint window, keeping the shorter guard for ordinary reading.
+      const maxGap = idleAt === Infinity ? 90000 : 30000;
+      if (active && gap >= 0 && gap < maxGap && tick >= previous && tick - previous < maxGap) {
         const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         const start = Math.max(previous, tick - (now.getTime() - midnight));
         ms += Math.max(0, Math.min(tick, idleAt) - start);
       }
-      if (eligible && (interaction || !active)) idleAt = tick + 300000;
+      if (attending && eligible) idleAt = Infinity;
+      else if (eligible && (interaction || !active || idleAt === Infinity)) idleAt = tick + 300000;
       previous = tick;
       wall = now.getTime();
       active = eligible;
       return { date, ms: Math.floor(ms), running: active && tick < idleAt };
     };
   }
-  return { clock, readMinute, minutes, elapsed, minuteAt, step, skyAt, studyClock };
+  function studyWeek(now, saved, todayMs) {
+    const week = {};
+    for (let ago = 6; ago >= 0; ago--) {
+      const key = day(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago));
+      const value = ago ? saved?.[key] : todayMs;
+      week[key] = Number.isFinite(value) && value >= 0 && value <= 25 * 3600000 ? Math.floor(value) : 0;
+    }
+    return week;
+  }
+  return { clock, readMinute, minutes, elapsed, minuteAt, step, skyAt, studyClock, studyWeek };
 })();

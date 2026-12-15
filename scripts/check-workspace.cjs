@@ -158,6 +158,9 @@ async function checkWorkspace(app, notesDir) {
   assert.equal(await editor.inputValue(), text + ' 快捷键保存。');
   const lastEdit = text + ' 关窗前补写。';
   const backend = await page.evaluate(() => window.phonote.serverStatus());
+  await page.locator('#toggle-timeline').click();
+  await page.locator('#begin-lecture').click();
+  await page.locator('#lecture-pause[aria-label="暂停上课"]').waitFor();
   await editor.fill(lastEdit);
   return { id: tree[0].children.find(node => node.name === example).id, lastEdit, base: backend.base, regionComment, displayId };
 }
@@ -199,11 +202,20 @@ async function main() {
     assert.equal(await page.evaluate(() => window.phonote.config().then(c => c.captureDisplayId)), displayId);
     const saved = await page.evaluate(id => window.phonote.rest({ method: 'GET', path: '/notes/' + id }), id);
     assert.equal(saved.body_md, lastEdit);
+    await page.locator('#live-lecture.paused').waitFor();
+    const paused = await page.evaluate(() => window.phonote.rest({ method: 'GET', path: '/lectures/active' }));
+    assert.equal(paused.note_id, id);
+    assert.equal(paused.status, 'paused', 'A clean shutdown must pause the class immediately');
     const anchor = saved.annotations.find(note => note.body_md === regionComment).anchor;
     assert.equal(anchor.capture_id, saved.images[1].capture_id);
     assert.equal(anchor.type, 'rect');
     [0.42, 0.45, 0.18, 0.13].forEach((value, i) => assert.ok(Math.abs(value - anchor.rect[i]) < 0.015));
-    await page.getByTitle(saved.name, { exact: true }).click();
+    await page.locator('#live-lecture').click();
+    await page.locator('#lecture-pause[aria-label="继续上课"]').click();
+    await page.locator('#lecture-pause[aria-label="暂停上课"]').waitFor();
+    await page.locator('#lecture-end').click();
+    await page.locator('#end-confirm').click();
+    await page.locator('#begin-lecture').waitFor();
     await page.locator('#toggle-annotations').click();
     await page.locator('#annotations .annotation').filter({ hasText: regionComment }).locator('.annotation-locate').click();
     await page.locator('#board-mark').waitFor();

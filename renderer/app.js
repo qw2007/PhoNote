@@ -335,12 +335,26 @@ function bindEditor() {
     closing = true;
     el('note-body').readOnly = true;
     try {
-      await flushNoteEdits();
+      try {
+        await flushNoteEdits();
+      } catch (error) {
+        fail(error);
+        discard = window.confirm('保存失败。要放弃未保存的正文并关闭窗口吗？点「取消」可继续编辑并重试保存。');
+        if (!discard) return;
+      }
+      try {
+        await state.classroom?.pauseOnClose();
+      } catch (error) {
+        fail(error);
+        if (!window.confirm('无法暂停课堂。仍要关闭窗口吗？点「取消」可以返回并重试。')) {
+          discard = false;
+          return;
+        }
+      }
       await window.phonote.finishClose();
     } catch (error) {
+      discard = false;
       fail(error);
-      discard = window.confirm('保存失败。要放弃未保存的正文并关闭窗口吗？点「取消」可继续编辑并重试保存。');
-      if (discard) await window.phonote.finishClose();
     } finally {
       closing = false;
       el('note-body').readOnly = isReadonly();
@@ -379,9 +393,11 @@ async function openNote(noteId) {
   renderAnnotations(note.annotations || []);
   renderAssistant();
   try {
-    for (const [index, image] of (note.images || []).entries()) {
+    const openingImages = note.images;
+    for (const [index, image] of (openingImages || []).entries()) {
       const src = await imageUrl(image);
       if (serial !== noteLoadSerial) return false;
+      if (openingImages !== note.images) break;
       if (src) images.append(assistantImage(image.capture_id, src, index));
     }
     await loadDiscuss();
@@ -555,6 +571,7 @@ function renderAnnotations(annotations) {
     const imageLink = annotation.kind === 'image' && imageIndex >= 0;
     const card = document.createElement('div');
     card.className = `annotation ${annotation.color || 'yellow'}`;
+    card.dataset.annotation = annotation.annotation_id;
     const meta = document.createElement('div');
     meta.className = 'meta';
     const label = document.createElement('span');
@@ -577,6 +594,7 @@ function renderAnnotations(annotations) {
         if (state.openNote !== note) return;
         note.annotations = note.annotations.filter((item) => item.annotation_id !== annotation.annotation_id);
         renderAnnotations(note.annotations);
+        state.classroom?.refreshLinks();
         say('批注已删除');
       } catch (error) {
         fail(error);
@@ -642,6 +660,7 @@ async function addAnnotation(event) {
         (kind !== 'image' || currentImageAnchor() === anchor)) resetAnnotationDraft();
     note.annotations = [...(note.annotations || []), annotation];
     renderAnnotations(note.annotations);
+    state.classroom?.refreshLinks();
     say('批注已添加');
   } catch (error) {
     fail(error);
@@ -768,9 +787,19 @@ async function exportNote() {
 async function captureNow() {
   requireWrite();
   const payload = await window.phonote.capture();
+  await receiveCapture(payload);
+}
+
+async function receiveCapture(payload) {
+  const library = state.blobs;
   cachePreview(payload.capture.capture_id, payload.preview);
-  await loadBuffer();
-  say('截图已放入暂存区');
+  let notice;
+  try {
+    notice = await state.classroom.recordCapture(payload.capture.capture_id);
+  } finally {
+    if (library === state.blobs) await loadBuffer();
+  }
+  if (library === state.blobs) say(notice || '截图已放入暂存区');
 }
 
 // ---------------------------------------------------------------- 讨论区（P2）
@@ -780,6 +809,7 @@ let noteLoadSerial = 0;
 function renderMessage(message) {
   const row = document.createElement('div');
   row.className = `msg msg-${message.role}`;
+  row.dataset.message = message.message_id;
   const who = document.createElement('span');
   who.className = 'msg-who';
   who.textContent = message.role === 'assistant' ? 'AI' : '我';
@@ -822,6 +852,7 @@ async function loadDiscuss() {
   }
   box.replaceChildren(...messages.map(renderMessage));
   box.scrollTop = box.scrollHeight;
+  state.classroom?.refreshLinks();
 }
 
 // ---------------------------------------------------------------- 设置与只读
@@ -916,6 +947,10 @@ async function saveSettings(event) {
     lanAccess: el('cfg-lan').checked,
     ...aiSettingsPatch(),
   };
+  if (patch.notesDir !== previous.notesDir || patch.apiBase !== previous.apiBase ||
+      patch.bundleBackend !== previous.bundleBackend || patch.readonly || patch.apiKey) {
+    await state.classroom.pauseOnClose();
+  }
   state.config = await window.phonote.saveConfig(patch);
   el('cfg-ai-key').value = '';
   el('cfg-key').value = '';
@@ -935,6 +970,7 @@ async function saveSettings(event) {
     collapsedFolders.clear();
     closeTreeEdit();
     state.blobs = new Map();
+    state.classroom.reset();
     resetBuffer();
     el('buffer').replaceChildren();
     el('buffer-count').textContent = '0';
@@ -1072,7 +1108,7 @@ function showHotkey(status) {
 
 async function reload() {
   try {
-    await Promise.all([loadTree(), loadBuffer()]);
+    await Promise.all([loadTree(), loadBuffer(), state.classroom.restore()]);
     return true;
   } catch (error) {
     fail(error);
@@ -1082,6 +1118,7 @@ async function reload() {
 
 async function boot() {
   state.config = await window.phonote.config();
+  state.classroom = bindClassroom();
   bindWorkspace();
   await bindEditor();
   updateShortcutHints();
@@ -1179,15 +1216,7 @@ async function boot() {
     el('cfg-key').value = '';
   });
 
-  window.phonote.onCaptured(async (payload) => {
-    try {
-      cachePreview(payload.capture.capture_id, payload.preview);
-      await loadBuffer();
-      say('截图已放入暂存区');
-    } catch (error) {
-      fail(error);
-    }
-  });
+  window.phonote.onCaptured(payload => receiveCapture(payload).catch(fail));
   window.phonote.onError((message) => fail(message));
 
   const loaded = await reload();

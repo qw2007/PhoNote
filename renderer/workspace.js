@@ -25,10 +25,16 @@ function refreshLibrary() {
   el('start-list').hidden = Boolean(notes.length);
   el('return-title').textContent = recent.length ? '最近打开' : notes.length ? '课程笔记' : '开始学习';
   el('browse').hidden = !entries.length;
+  el('recent-views').hidden = !notes.length;
   for (const entry of notes.slice(0, 5)) {
     const row = resultRow(entry, 'button');
+    row.dataset.note = entry.node.id;
     row.addEventListener('click', () => chooseEntry(entry));
     el('return-list').append(row);
+  }
+  if (!state.openNote) {
+    showCovers();
+    state.classroom.refreshRecap();
   }
   if (state.openNote) setCourse(index.get(state.openNote.id)?.course);
   else setFocusMode(false);
@@ -37,7 +43,7 @@ function refreshLibrary() {
 
 function resultRow(entry, tag) {
   const row = document.createElement(tag);
-  row.dataset.icon = entry.node.kind === 'note' ? 'file-text' : 'folder';
+  row.dataset.icon = entry.icon || (entry.node.kind === 'note' ? 'file-text' : 'folder');
   const name = document.createElement('strong');
   name.textContent = entry.node.name;
   const folder = document.createElement('span');
@@ -46,8 +52,9 @@ function resultRow(entry, tag) {
   return row;
 }
 
-function chooseEntry({ node, query }) {
+function chooseEntry({ node, query, action }) {
   if (el('finder').open) el('finder').close();
+  if (action) { action(); return; }
   if (node.kind === 'folder') setLibrary(true);
   selectNode(node).then(() => {
     if (query && state.openNote?.id === node.id && state.treeSelection === node.id) selectPassage(query);
@@ -72,6 +79,16 @@ function findMatches() {
   const current = ++searchRequest;
   clearTimeout(searchTimer);
   const query = el('query').value.trim();
+  const commands = query.startsWith('>');
+  el('commands').textContent = commands ? '搜索笔记' : '运行命令';
+  el('finder').setAttribute('aria-label', commands ? '运行命令' : '搜索课程和笔记');
+  el('query').setAttribute('aria-label', commands ? '搜索命令' : '搜索课程、标题或正文');
+  el('query').parentElement.dataset.icon = commands ? 'chevron-right' : 'search';
+  if (commands) {
+    const list = workspaceCommands(query.slice(1).trim());
+    showMatches(list, list.length ? '' : '没有找到匹配的命令');
+    return;
+  }
   const terms = query.toLocaleLowerCase().split(/\s+/);
   const local = entries.filter(entry => terms.every(term => entry.key.includes(term)));
   showMatches(local, query ? '正在搜索正文…' : '');
@@ -151,10 +168,11 @@ function showMatches(results, status, limited = false) {
   highlightMatch(Math.max(0, matches.findIndex(entry => entry.node.id === lastId)));
 }
 
-function openFinder() {
+function openFinder(prefix = '') {
   matches = [];
-  el('query').value = '';
-  el('finder').showModal();
+  el('query').value = prefix;
+  if (!el('finder').open) el('finder').showModal();
+  el('query').focus();
   findMatches();
 }
 
@@ -178,10 +196,12 @@ function showDocument(note) {
   document.querySelector('.pages').scrollTop = 0;
   setReading(false);
   refreshBody();
+  state.classroom.open(note);
 }
 
 function closeDocument() {
   state.openNote = null;
+  state.classroom.close();
   el('note').classList.add('hidden');
   el('note-empty').classList.remove('hidden');
   el('note-body').value = '';
@@ -306,6 +326,7 @@ function bindWorkspace() {
     if (Array.isArray(saved)) latest = saved.filter(id => typeof id === 'string').slice(0, 5);
   } catch { /* Start without history if storage is unavailable. */ }
   studySession = bindDaylight();
+  bindWorkbench();
   el('home').addEventListener('click', () => goHome().catch(fail));
   el('start-capture').addEventListener('click', () => el('capture').click());
   el('start-note').addEventListener('click', () => el('new-note').click());
@@ -329,8 +350,9 @@ function bindWorkspace() {
     const section = event.target.closest('section');
     if (section?.hidden) showSettingsSection(section.id);
   }, true);
-  el('browse').addEventListener('click', openFinder);
-  el('search').addEventListener('click', openFinder);
+  el('browse').addEventListener('click', () => openFinder());
+  el('search').addEventListener('click', () => openFinder());
+  el('commands').addEventListener('click', () => openFinder(el('query').value.trim().startsWith('>') ? '' : '>'));
   el('finder-close').addEventListener('click', () => el('finder').close());
   el('query').addEventListener('input', event => {
     if (!event.isComposing) { matches = []; findMatches(); }
@@ -375,6 +397,7 @@ function bindWorkspace() {
     if (!(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
     if (key === 'f' && event.shiftKey && state.openNote) focus();
+    else if (key === 'p' && event.shiftKey) openFinder('>');
     else if (key === 'k' && !event.shiftKey) openFinder();
     else if (key === 'b' && !event.shiftKey) setLibrary(document.body.classList.contains('focused') || el('library').hidden, true);
     else return;

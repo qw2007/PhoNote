@@ -215,7 +215,7 @@ async function refreshFilm(note, updated) {
   strip.replaceChildren(...cards);
   el('film').hidden = !cards.length;
   el('film-count').textContent = String(cards.length);
-  if (strip.hidden && cards.length) el('toggle-film').click();
+  if (strip.hidden && cards.length && !state.classroom?.folded) el('toggle-film').click();
   renderAnnotations(note.annotations);
   updateAnnotationComposer();
   updateContextCount();

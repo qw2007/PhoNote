@@ -79,9 +79,13 @@ const openBoardImage = (() => {
     drawScale();
   }
 
-  async function open(captureId, rect = null, selectRegion = false) {
+  async function open(captureId, rect = null, selectRegion = false, fromTimeline = false) {
     const note = state.openNote;
-    const images = note?.images || [];
+    if (!note) return;
+    // An overflow frame is still part of the class, even though the note has
+    // reached its image limit. It can be viewed but not annotated on this note.
+    const detached = fromTimeline && !note.images.some(item => item.capture_id === captureId);
+    const images = detached ? [{ capture_id: captureId }] : note.images || [];
     const index = images.findIndex(item => item.capture_id === captureId);
     if (index < 0) return;
     const request = { noteId: note.id, captureId, index, images };
@@ -96,7 +100,7 @@ const openBoardImage = (() => {
     control('next').disabled = index === images.length - 1;
     control('scale').value = '';
     control('zoom-in').disabled = control('zoom-out').disabled = control('fit').disabled = true;
-    select.hidden = isReadonly();
+    select.hidden = isReadonly() || detached;
     select.disabled = true;
     image.alt = `${note.name || '笔记'} · 截图 ${index + 1}`;
     if (!dialog.open) dialog.showModal();
@@ -118,7 +122,7 @@ const openBoardImage = (() => {
       return;
     }
     frame.hidden = false;
-    select.disabled = isReadonly();
+    select.disabled = isReadonly() || detached;
     control('fit').disabled = false;
     setSelectionMode(selectRegion);
     if (rect) {
@@ -131,6 +135,7 @@ const openBoardImage = (() => {
       if (!selecting) message('已定位到批注区域。');
     } else {
       viewport.scrollTo(0, 0);
+      if (detached) message('时间轴中的截图，尚未加入这篇笔记。');
     }
   }
 
