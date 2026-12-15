@@ -26,6 +26,54 @@
 .msg-user .msg-body { padding: 7px 11px; border-radius: 7px; background: var(--hover); }
 .review-message { margin: 8px 0 3px; padding: 4px 8px; font-size: 12px; }
 .discuss-input { display: flex; flex-direction: column; gap: 8px; }
+#assistant-attachments { display: flex; overflow-x: auto; gap: 6px; padding: 3px; margin: -3px; }
+.attachment {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding: 4px;
+  font-size: 12px;
+  color: var(--secondary);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--well);
+}
+.attachment-preview {
+  padding: 0;
+  width: 54px;
+  border: none;
+  background: var(--bg);
+  cursor: zoom-in;
+}
+.attachment-preview img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 5px; object-fit: contain; }
+.attachment-preview:hover { box-shadow: 0 0 0 1px var(--accent); }
+.attachment-remove.icon { margin-left: auto; --icon-size: 15px; }
+#manual-guide { display: none; font-size: 12px; color: var(--muted); line-height: 1.7; }
+#pane-discuss:has(#assistant-attachments:not([hidden])) { min-height: 394px; }
+/* On an empty chat, make the selected slide large enough to read. As soon
+   as there is conversation history it goes back to a small attachment. */
+@media (min-height: 666px) {
+  #pane-discuss:has(#discuss .empty):has(.attachment:only-child):not(:has(+ #annotation-sidebar:not([hidden]))) {
+    &:has(#assistant-composer:not([hidden])) #discuss { display: none; }
+    #assistant-composer { flex: 1; min-height: 0; }
+    #assistant-attachments { margin-block: auto 2px; }
+    .attachment {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      width: 100%;
+      padding: 0;
+      gap: 5px;
+      border: 0;
+      background: none;
+      color: var(--ink);
+    }
+    .attachment-preview { grid-column: 1 / -1; width: 100%; overflow: hidden; }
+    .attachment-preview img { max-height: 27vh; border-radius: 8px; }
+    &:has(#assistant-copy-image:not([hidden])) #manual-guide { display: block; margin-bottom: auto; }
+    &:has(#assistant-copy-image[hidden]) #assistant-attachments { margin-bottom: auto; }
+  }
+}
 .context-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; color: var(--muted); }
 .context-row label { font-size: 0; }
 #context-text { font-size: 12px; padding: 4px; color: var(--secondary); border-color: var(--line); }

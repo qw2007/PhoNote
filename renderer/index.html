@@ -95,11 +95,21 @@
             <div class="landscape" aria-hidden="true"></div>
             <div class="welcome-copy">
               <div class="dateline" id="today"></div>
-              <h1>PhoNote</h1>
-              <p>截下这一帧，记住这一课。</p>
+              <div id="welcome-intro">
+                <h1>PhoNote</h1>
+                <p>截下这一帧，记住这一课。</p>
+              </div>
+              <div id="welcome-resume" hidden>
+                <div class="resume-line">
+                  <span id="resume-type"></span><time id="resume-time"></time><span id="resume-course"></span>
+                </div>
+                <h1 id="resume-label"></h1>
+              </div>
               <div class="start-actions">
+                <button id="resume-question" class="primary" data-icon="history" aria-describedby="resume-label" hidden>回看这页</button>
+                <button id="resume-note" class="primary" data-icon="book-open" aria-describedby="resume-label" hidden>继续阅读</button>
                 <button id="start-lecture" class="primary" data-icon="play">开始上课</button>
-                <button id="start-note" data-icon="square-pen">新建笔记</button>
+                <button id="start-note" data-icon="square-pen" title="新建笔记" aria-label="新建笔记"><span>新建笔记</span></button>
                 <button id="start-capture" class="icon" title="截取课件" aria-label="截取课件" data-icon="scan-line"></button>
               </div>
               <div class="study-line" title="上课期间持续计时，普通阅读时离开窗口或空闲 5 分钟暂停。">
@@ -143,12 +153,15 @@
           </div>
         </section>
         <article id="note" class="note hidden">
-          <header class="panorama cover">
+          <header class="panorama cover" id="note-cover">
             <div class="landscape" aria-hidden="true"></div>
             <div class="cover-copy">
               <div class="course-name" data-icon="folder" id="course-name"></div>
-              <h1 id="note-title"></h1>
-              <div class="byline">
+              <div class="cover-title">
+                <h1 id="note-title"></h1>
+                <button type="button" id="toggle-cover" class="icon" data-icon="chevron-down" aria-expanded="true" aria-controls="cover-details" aria-label="收起封面" title="收起封面"></button>
+              </div>
+              <div class="byline" id="cover-details">
                 <span id="note-meta"></span>
                 <span id="word-count"></span>
               </div>
@@ -205,6 +218,7 @@
           <div id="timeline-head" hidden>
             <div class="lesson-byline">
               <span id="lesson-state"></span>
+              <span id="lesson-feedback" role="status" data-icon="check" hidden></span>
               <select id="lesson-history" aria-label="选择这篇笔记的课堂"></select>
             </div>
             <div class="lesson-counter">
@@ -232,6 +246,26 @@
             <button type="button" class="quiet" id="last-event">最新</button>
           </div>
           <div id="timeline-events" aria-label="课堂记录" role="list"></div>
+          <section id="event-dialog" aria-labelledby="event-title" hidden>
+            <form id="event-form">
+              <div class="draft-heading">
+                <h3 id="event-title">记疑问</h3>
+                <time id="event-time"></time>
+                <button type="button" class="icon" id="event-cancel" data-icon="x" title="取消（Esc）" aria-label="取消编辑"></button>
+              </div>
+              <div id="event-source" hidden>
+                <img id="event-preview" alt="" hidden />
+                <select id="event-board" aria-label="提问时的板书"></select>
+              </div>
+              <textarea id="event-label" rows="2" aria-labelledby="event-title" aria-describedby="event-hint" maxlength="500"></textarea>
+              <p id="event-error" role="alert" hidden></p>
+              <div class="draft-actions">
+                <button id="event-delete" type="button" class="quiet" data-icon="trash-2" hidden>删除</button>
+                <span id="event-hint"></span>
+                <button id="event-save" type="submit" class="primary" data-icon="check" title="保存（Enter），换行（Shift+Enter）">保存</button>
+              </div>
+            </form>
+          </section>
           <div id="timeline-actions" hidden>
             <button type="button" id="lecture-mark" data-icon="bookmark" title="快速标记重点（Ctrl+M）">标记重点</button>
             <button type="button" id="lecture-question" data-icon="message-square-text">记疑问</button>
@@ -251,6 +285,8 @@
             <p class="empty">选一篇笔记后，可以在这里让 AI 总结，或直接提问。</p>
           </div>
           <div id="assistant-composer" class="discuss-input">
+            <div id="assistant-attachments" role="group" aria-label="已选的板书" hidden></div>
+            <p id="manual-guide">分别复制问题和截图，粘贴到对话后再发送。</p>
             <div class="context-row">
               <label>正文
                 <select id="context-text">
@@ -401,18 +437,6 @@
         </div>
       </form>
     </dialog>
-    <dialog id="event-dialog" class="lesson-dialog" aria-labelledby="event-title">
-      <form id="event-form">
-        <h2 id="event-title">记下疑问</h2>
-        <textarea id="event-label" rows="3" aria-label="课堂标记内容" maxlength="500" required autofocus></textarea>
-        <p id="event-hint"></p>
-        <div class="lesson-buttons">
-          <button id="event-delete" type="button" class="quiet" data-icon="trash-2" hidden>删除</button>
-          <button type="button" data-cancel-lesson>取消</button>
-          <button id="event-save" type="submit" class="primary">保存</button>
-        </div>
-      </form>
-    </dialog>
     <dialog id="end-dialog" class="lesson-dialog" aria-labelledby="end-title">
       <h2 id="end-title">结束这节课？</h2>
       <p id="end-summary"></p>
@@ -440,6 +464,11 @@
     <dialog id="board-viewer" aria-labelledby="board-title">
       <header class="board-header">
         <h2 id="board-title">板书截图</h2>
+        <div id="board-actions" role="group" aria-label="回顾疑问" hidden>
+          <button type="button" id="board-ask" data-icon="sparkles" title="将疑问和板书放入草稿，确认后再发送">问 AI</button>
+          <button type="button" id="board-resolve" data-icon="check" aria-pressed="false">标为已解决</button>
+          <button type="button" id="board-next-question" data-icon="chevron-right">下一题</button>
+        </div>
         <span id="board-count" aria-live="polite"></span>
         <button id="board-close" type="button" class="icon" data-icon="x" aria-label="关闭" title="关闭（Esc）" autofocus></button>
       </header>
@@ -452,6 +481,7 @@
         </div>
       </div>
       <div id="board-status" role="status" hidden></div>
+      <div id="board-error" role="alert" hidden></div>
       <footer class="board-toolbar">
         <div class="board-controls" role="group" aria-label="翻页">
           <button type="button" id="board-prev" data-icon="chevron-left" aria-keyshortcuts="ArrowLeft">上一张</button>
@@ -589,6 +619,8 @@
     <script src="timepiece.js"></script>
     <script src="captures.js"></script>
     <script src="timeline.js"></script>
+    <script src="lesson-editor.js"></script>
+    <script src="lesson-review.js"></script>
     <script src="classroom.js"></script>
     <script src="workbench.js"></script>
     <script src="workspace.js"></script>

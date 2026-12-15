@@ -260,13 +260,38 @@ async function showcase({ page, resize, seed, seedLecture }) {
   await page.locator('#home').click();
   await page.locator('#note-empty').waitFor();
   await seedLecture();
+  await page.locator('#resume-question').waitFor();
   await shot('study-workbench');
-  await page.locator('#lecture-recap').click();
+  await page.locator('#resume-question').click();
+  await page.locator('#board-actions').waitFor();
+  assert.match(await page.locator('#board-title').innerText(), /18:42.*h = 0/);
+  await shot('lecture-question');
+  await page.locator('#board-ask').click();
+  await page.locator('#discuss-input:focus').waitFor();
+  await page.locator('.attachment-preview img').waitFor();
+  assert.equal(await page.locator('#context-text').inputValue(), 'none');
+  assert.equal(await page.locator('#note-images input:checked').count(), 1);
+  await shot('lecture-discuss');
+  await page.locator('#toggle-timeline').click();
   await page.locator('#timeline-events [data-kind=capture] img[src]').nth(1).waitFor();
   await page.locator('#reader blockquote').waitFor();
-  await page.locator('#next-question').click();
+  await page.locator('.event-row.current[data-kind=question]').waitFor();
   await shot('lecture-timeline');
 }
 
-if (require.main === module) withDemo(showcase).catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { withDemo };
+function runLectureDemo(run) {
+  // Node 22.12 ships node:sqlite behind a flag. Only the two commands that
+  // set up a fictional clock need this module, never the desktop client.
+  const flag = '--experimental-sqlite';
+  if (!require('node:module').isBuiltin('node:sqlite') && !process.execArgv.includes(flag)) {
+    const { spawnSync } = require('node:child_process');
+    const result = spawnSync(process.execPath, [flag, ...process.argv.slice(1)], { stdio: 'inherit' });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+    return;
+  }
+  withDemo(run).catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+if (require.main === module) runLectureDemo(showcase);
+module.exports = { withDemo, runLectureDemo };

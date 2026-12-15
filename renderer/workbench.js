@@ -16,8 +16,10 @@ function workspaceCommands(query) {
     add('save', '保存当前笔记', 'Ctrl S');
     add('export', '复制 Markdown');
     if (!el('toggle-timeline').hidden) add('toggle-timeline', '打开或收起课堂时间轴', 'Ctrl Shift L');
-  } else if (!el('lecture-recap').hidden) {
-    add('lecture-recap', '回看上节课');
+  } else {
+    if (!el('resume-question').hidden) add('resume-question', '回看上节课的待解疑问');
+    if (!el('resume-note').hidden) add('resume-note', '继续阅读最近的笔记');
+    if (!el('lecture-recap').hidden) add('lecture-recap', '回看上节课');
   }
   if (state.classroom.status === 'running') add('lecture-mark', '标记课堂重点', 'Ctrl M');
   if (!el('live-lecture').hidden) {

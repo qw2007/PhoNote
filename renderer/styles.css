@@ -239,6 +239,38 @@ body {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.cover-title { display: flex; align-items: center; gap: 10px; }
+#toggle-cover {
+  width: 34px;
+  height: 34px;
+  color: #ffe9d9cc;
+  background-color: #ffffff0a;
+}
+#toggle-cover::before { transition: transform var(--tempo) var(--ease); }
+#toggle-cover[aria-expanded=true]::before { transform: rotate(180deg); }
+#toggle-cover:hover { background-color: #ffffff20; color: #fff6ee; }
+body:is(.minimal,.focused) #toggle-cover { display: none; }
+body:not(.minimal, .focused) .cover.folded {
+  min-height: 56px;
+  height: 56px;
+  padding-block: 0;
+  border-bottom: 1px solid var(--line);
+}
+.cover.folded .landscape { min-width: min(44%, 310px); }
+.cover.folded .cover-copy { width: min(calc(100% - 36px), 75cqw); }
+.cover.folded :is(.course-name, .byline) { display: none; }
+.cover.folded #note-title {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin: 0;
+  font-size: clamp(16px, 2.3cqw, 21px);
+  letter-spacing: -.02em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover.folded .cover-copy { animation: fold-title 180ms var(--ease); }
+  @keyframes fold-title { from { opacity: .5; transform: translateY(4px); } }
+}
 .byline > span:empty { display: none; }
 .byline span + span::before { content: "·"; margin-right: 12px; }
 .pages {

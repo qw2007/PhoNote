@@ -335,6 +335,7 @@ function bindEditor() {
     closing = true;
     el('note-body').readOnly = true;
     try {
+      if (state.classroom && !state.classroom.confirmDraftExit('关闭窗口')) return;
       try {
         await flushNoteEdits();
       } catch (error) {
@@ -947,8 +948,11 @@ async function saveSettings(event) {
     lanAccess: el('cfg-lan').checked,
     ...aiSettingsPatch(),
   };
-  if (patch.notesDir !== previous.notesDir || patch.apiBase !== previous.apiBase ||
-      patch.bundleBackend !== previous.bundleBackend || patch.readonly || patch.apiKey) {
+  const changingLibrary = patch.notesDir !== previous.notesDir || patch.apiBase !== previous.apiBase ||
+    patch.bundleBackend !== previous.bundleBackend;
+  const changingKey = patch.apiKey === null ? previous.hasApiKey : Boolean(patch.apiKey);
+  if ((changingLibrary || changingKey) && !state.classroom.confirmDraftExit('更改连接')) return;
+  if (changingLibrary || patch.readonly || changingKey) {
     await state.classroom.pauseOnClose();
   }
   state.config = await window.phonote.saveConfig(patch);

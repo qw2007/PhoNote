@@ -5,7 +5,7 @@
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 
-for (const suite of ['workspace', 'captures', 'timeline', 'workbench']) {
+for (const suite of ['workspace', 'captures', 'timeline', 'workbench', 'polish']) {
   const script = path.join(__dirname, 'check-' + suite + '.cjs');
   const result = spawnSync(process.execPath, [script, ...process.argv.slice(2)], { stdio: 'inherit' });
   if (result.error) throw result.error;

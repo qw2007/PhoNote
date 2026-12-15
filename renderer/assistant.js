@@ -98,8 +98,68 @@ function assistantImage(id, src, index) {
   return tile;
 }
 
+// Keep every selected board removable even when the full filmstrip is folded.
+let attachmentChoices = [];
+function showAttachments(choices) {
+  if (choices.length === attachmentChoices.length &&
+      choices.every((choice, index) => choice === attachmentChoices[index])) return;
+  attachmentChoices = choices;
+  const strip = el('assistant-attachments');
+  strip.hidden = !choices.length;
+  strip.replaceChildren(...choices.map((choice, index) => {
+    const tile = choice.closest('.note-capture');
+    const name = '板书 ' + tile.querySelector('label').dataset.frame;
+    const card = document.createElement('div');
+    card.className = 'attachment';
+    const thumb = tile.querySelector('img').cloneNode();
+    thumb.alt = '';
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = 'attachment-preview';
+    preview.title = '放大' + name;
+    preview.setAttribute('aria-label', preview.title);
+    preview.append(thumb);
+    preview.addEventListener('click', () => openBoardImage(choice.value).catch(fail));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'attachment-remove icon';
+    remove.dataset.icon = 'x';
+    remove.title = '移除' + name;
+    remove.setAttribute('aria-label', remove.title);
+    remove.addEventListener('click', () => {
+      choice.checked = false;
+      updateContextCount();
+      const neighbor = strip.children[Math.min(index, strip.children.length - 1)];
+      (neighbor?.querySelector('.attachment-remove') || el('discuss-input')).focus();
+    });
+    card.append(preview, name, remove);
+    return card;
+  }));
+}
+
+function draftBoardQuestion(event) {
+  const input = el('discuss-input');
+  if (!state.openNote || input.disabled) return;
+  const choices = [...el('note-images').querySelectorAll('input')];
+  const match = choices.find(check => check.value === event.capture_id);
+  if ((input.value.trim() && input.value !== event.label ||
+      choices.some(check => check.checked && check !== match) || el('context-text').value !== 'none') &&
+      !window.confirm('用这条疑问替换当前的提问草稿和附件？')) return;
+  for (const check of choices) check.checked = check === match;
+  el('context-text').value = 'none';
+  input.value = event.label;
+  updateContextCount();
+  el('board-viewer').close();
+  if (el('pane-discuss').hidden) el('toggle-discuss').click();
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  say(match ? '已准备好疑问和板书，尚未发送。' : '这张板书未附在笔记中，仅填入了问题文字。');
+}
+
 function updateContextCount() {
-  const count = state.openNote ? selectedCaptures().length : 0;
+  const choices = state.openNote ? [...el('note-images').querySelectorAll('input:checked')] : [];
+  showAttachments(choices);
+  const count = choices.length;
   const chars = state.openNote ? countCharacters(contextText()) : 0;
   const manual = isWebMode(activeAssistant()) || activeAssistant() === 'manual';
   el('context-count').textContent = manual
@@ -134,6 +194,7 @@ function renderAssistant() {
 }
 
 function resetAssistant() {
+  showAttachments([]);
   assistantRequest = null;
   replyPreview = null;
   if (el('reply-dialog').open) el('reply-dialog').close();

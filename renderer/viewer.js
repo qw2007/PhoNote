@@ -94,7 +94,10 @@ const openBoardImage = (() => {
     scale = null;
     frame.hidden = true;
     highlight(null);
+    control('actions').hidden = true;
+    control('error').hidden = true;
     control('title').textContent = note.name || '板书截图';
+    control('title').removeAttribute('title');
     control('count').textContent = `截图 ${index + 1} / ${images.length}`;
     control('prev').disabled = index === 0;
     control('next').disabled = index === images.length - 1;
@@ -137,6 +140,7 @@ const openBoardImage = (() => {
       viewport.scrollTo(0, 0);
       if (detached) message('时间轴中的截图，尚未加入这篇笔记。');
     }
+    return true;
   }
 
   function step(direction) {

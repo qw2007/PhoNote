@@ -2,6 +2,7 @@
 
 const compact = window.matchMedia('(max-width: 900px)');
 const overlay = window.matchMedia('(max-width: 690px)');
+const singleTool = window.matchMedia('(max-width: 1090px), (max-height: 810px)');
 
 function rememberLayout(id, open) {
   try {
@@ -38,6 +39,16 @@ function setLibrary(open, remember = false) {
   const panelButtons = [...document.querySelectorAll('#panel-switches button')];
   const libraryButton = document.getElementById('toggle-library');
   const anyOpen = () => panelButtons.some(button => button.getAttribute('aria-expanded') === 'true');
+  // Large windows remember both panel preferences; short windows also need
+  // the most recently used tool to choose between two open preferences.
+  let lastTool = document.getElementById(preferredLayout('annotations-last') ? 'toggle-annotations' : 'toggle-discuss');
+  function fitTools() {
+    if (!singleTool.matches) return;
+    const open = panelButtons.filter(button => button.getAttribute('aria-expanded') === 'true');
+    if (open.length < 2) return;
+    const keep = open.includes(lastTool) ? lastTool : open[0];
+    for (const button of open) if (button !== keep) showPanel(button, false);
+  }
   function syncLayout() {
     if (!document.body.classList.contains('focused')) {
       setLibrary(!overlay.matches && !(compact.matches && anyOpen()) && preferredLayout('library', true));
@@ -57,6 +68,11 @@ function setLibrary(open, remember = false) {
         else showPanel(document.getElementById('toggle-timeline'), false);
       }
       showPanel(toggle, expanded);
+      if (expanded) {
+        lastTool = toggle;
+        if (!overlay.matches && panel.id !== 'timeline-panel') rememberLayout('annotations-last', panel.id === 'annotation-sidebar');
+        fitTools();
+      }
       if (!overlay.matches && panel.id !== 'timeline-panel') rememberLayout(panel.id, expanded);
       if (compact.matches) syncLayout();
       if (expanded) {
@@ -75,8 +91,11 @@ function setLibrary(open, remember = false) {
     for (const toggle of panelButtons) {
       showPanel(toggle, !overlay.matches && !toggle.hidden && preferredLayout(toggle.getAttribute('aria-controls')));
     }
+    fitTools();
     syncLayout();
   });
+  singleTool.addEventListener('change', fitTools);
+  fitTools();
   compact.addEventListener('change', syncLayout);
   syncLayout();
   document.getElementById('pane-note').addEventListener('pointerdown', () => {

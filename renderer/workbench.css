@@ -205,6 +205,61 @@ button:is(:hover, :focus-visible) .course-cover::after { border-color: var(--acc
 .finder-foot #commands { padding: 4px 8px; font-size: 12px; color: var(--highlight); }
 #query::-webkit-search-cancel-button { display: none; }
 @media (max-width: 540px) { .finder-foot span:last-child { display: none; } }
+/* Reserve the right half of the panorama for the live dial. */
+.welcome-copy:has(#welcome-resume:not([hidden])) { width: 46cqw; min-width: 0; }
+.resume-line {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-top: clamp(15px, 2.3cqw, 31px);
+  color: #ffb998;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.resume-line time { font: 600 15px var(--display); font-variant-numeric: tabular-nums; }
+#resume-course {
+  padding-left: 12px;
+  border-left: 1px solid #f9dfc857;
+  color: #f6e1d5;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.welcome #resume-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  letter-spacing: -.012em;
+  font: 600 clamp(25px, 3.25cqw, min(5.2vh, 56px))/1.32 var(--display);
+  margin: 10px 0 0 -.04em;
+  text-shadow: 0 2px 14px #1c110d66;
+}
+.welcome-copy:has(#welcome-resume:not([hidden])) .start-actions button:not(.primary) {
+  background: #1e191966;
+  border-color: #ffe4c238;
+  color: var(--ink);
+  padding-inline: 12px;
+}
+.welcome-copy:has(#welcome-resume:not([hidden])) .start-actions button:not(.primary):hover:enabled { background: #4c3c35; }
+.welcome-copy:has(#welcome-resume:not([hidden])) .start-actions { margin-top: clamp(18px, 2.2cqw, 32px); }
+@container page (max-width: 940px) {
+  .welcome-copy:has(#welcome-resume:not([hidden])) #start-note span { display: none; }
+  .welcome-copy:has(#welcome-resume:not([hidden])) #start-note { width: 39px; padding: 0; }
+  .welcome-copy:has(#welcome-resume:not([hidden])) .primary { padding-inline: 12px; }
+}
+@container page (min-width: 561px) and (max-width: 739px) {
+  .welcome-copy:has(#welcome-resume:not([hidden])) #start-capture { display: none; }
+  .welcome-copy:has(#welcome-resume:not([hidden])) .start-actions #start-lecture,
+  .welcome-copy:has(#welcome-resume:not([hidden])) .start-actions .primary { gap: 4px; padding-inline: 8px; }
+}
+@container page (max-width: 560px) {
+  .welcome-copy:has(#welcome-resume:not([hidden])) { width: 100%; }
+  .resume-line { justify-content: center; font-size: 12px; }
+  .welcome #resume-label { font-size: 23px; }
+}
 @media (max-height: 880px) {
   @container page (min-width: 768px) {
     .welcome {

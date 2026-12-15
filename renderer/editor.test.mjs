@@ -108,10 +108,35 @@ test('dirty close waits for the pending draft before re-requesting window close'
   ui.handlers.beforeunload({ preventDefault() { assert.fail('saved close was blocked'); } });
 });
 
+test('keeping a classroom draft cancels closing and leaves the note editable', async () => {
+  const writes = [];
+  const ui = workspace(async ({ body }) => {
+    writes.push(body.body_md);
+    return { updated_at: 'now' };
+  });
+  ui.run(`state.classroom = {
+    confirmDraftExit: action => { window.attempt = action; return false; },
+    pauseOnClose: async () => { window.paused = true; },
+  };`);
+  ui.type('正文草稿');
+  await ui.handlers.close();
+  assert.equal(ui.run('window.attempt'), '关闭窗口');
+  assert.equal(ui.run('window.paused'), undefined);
+  assert.equal(ui.editor.value, '正文草稿');
+  assert.equal(ui.editor.readOnly, false);
+  assert.ok(!ui.handlers.closed);
+  ui.type('继续编辑后关闭');
+  ui.run('state.classroom.confirmDraftExit = () => true');
+  await ui.handlers.close();
+  assert.equal(writes.at(-1), '继续编辑后关闭');
+  assert.equal(ui.run('window.paused'), true);
+  assert.equal(ui.handlers.closed, true);
+});
+
 test('close reports a failed lecture pause independently of a saved note', async () => {
   const ui = workspace(async () => ({ updated_at: 'now' }));
   ui.run(`window.confirm = text => { window.warning = text; return false; };
-    state.classroom = { pauseOnClose: async () => { throw Error('offline'); } };`);
+    state.classroom = { confirmDraftExit: () => true, pauseOnClose: async () => { throw Error('offline'); } };`);
   ui.type('这段正文已保存');
   await ui.handlers.close();
   assert.match(ui.run('window.warning'), /暂停课堂/);

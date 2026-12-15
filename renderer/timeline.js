@@ -55,7 +55,10 @@ function bindTimeline({ edit, resolve, activate }) {
     const label = document.createElement('span');
     label.className = 'event-kind';
     label.textContent = event.resolved ? '已解决' : labels[event.kind];
-    if (event.kind === 'capture') label.textContent += ' ' + String(number).padStart(2, '0');
+    const frame = String(number).padStart(2, '0');
+    if (event.kind === 'capture') label.textContent += ' ' + frame;
+    if (event.kind === 'question' && number) label.textContent += ' · 板书 ' + frame;
+    if (event.resolved) label.dataset.icon = 'check';
     open.append(time, label);
     const image = event.kind === 'capture';
     if (image) {
@@ -134,14 +137,18 @@ function bindTimeline({ edit, resolve, activate }) {
     scrub.disabled = !shown.length;
     el('cue-track').hidden = !events.length;
     document.querySelector('.events-bar').hidden = !events.length;
-    let number = 0;
-    for (const [index, event] of shown.entries()) {
-      if (event.kind === 'capture') number++;
+    // Number boards against the whole class, including when only questions
+    // are visible. Repeated captures refer to the nearest earlier occurrence.
+    const frames = new Map();
+    let count = 0;
+    for (const event of events) {
+      if (event.kind === 'capture') frames.set(event.capture_id, ++count);
+      if (filter !== 'all' && filter !== event.kind) continue;
       const tick = document.createElement('i');
       tick.dataset.kind = event.kind;
       tick.style.setProperty('--at', event.offset_ms);
       rail.append(tick);
-      list.append(makeRow(event, index, number));
+      list.append(makeRow(event, list.childElementCount, frames.get(event.capture_id)));
     }
     if (!shown.length) {
       const empty = hint(filter === 'question' ? '这节课还没有疑问' : filter === 'capture' ? '还没有课堂板书' :
@@ -161,7 +168,6 @@ function bindTimeline({ edit, resolve, activate }) {
       if (focusIndex >= 0) list.children[focusIndex].querySelector(wasResolve ? '.event-resolve' : '.event-open')?.focus({ preventScroll: true });
     }
     const questions = events.filter(unresolved).length;
-    const count = events.filter(event => event.kind === 'capture').length;
     el('board-total').textContent = count + ' 张板书';
     pending.textContent = questions + ' 个待解疑问';
     pending.disabled = !questions;
@@ -205,5 +211,16 @@ function bindTimeline({ edit, resolve, activate }) {
     }
     event.preventDefault();
   });
-  return { draw, scale };
+  function focusCurrent() {
+    if (!shown[selected]) return;
+    select(selected, true);
+    list.children[selected].querySelector('.event-open').focus({ preventScroll: true });
+  }
+  function locate(id) {
+    const index = shown.findIndex(event => event.id === id);
+    if (index < 0) return false;
+    select(index, true);
+    return true;
+  }
+  return { draw, scale, focusCurrent, locate };
 }

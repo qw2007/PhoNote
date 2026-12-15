@@ -12,22 +12,53 @@ function bindClassroom() {
   const timeline = bindTimeline({
     edit: editEvent, resolve: event => changeEvent(event, { resolved: !event.resolved }).catch(fail), activate,
   });
+  const review = bindLessonReview({
+    current: () => lesson, timeline, change: changeEvent, visit, withButton,
+  });
+  const editor = bindLessonEditor({
+    showSource: timeline.locate,
+    async commit(draft, label, position) {
+      if (draft.id !== lesson?.id) throw Error('请回到原来的课堂再保存。');
+      if (draft.event) return changeEvent(draft.event, label === null ? null : { label });
+      if (draft.id !== active?.id) throw Error('课堂已切换，无法添加疑问。');
+      return addMarker('question', label, position);
+    },
+    finish(draft, saved) {
+      controls();
+      if (panel.hidden) return;
+      if (draft.event || saved) timeline.focusCurrent();
+      else el('lecture-question').focus();
+    },
+  });
   let active = null;
   let lesson = null;
   let anchor = 0;
   let request = 0;
   let generation = 0;
   let recapRequest = 0;
-  let recap;
+  let recap = null;
+  let lastRead = null;
   let heartbeat;
   let ticker;
   let writing = Promise.resolve();
-  let editing;
   let available = true;
   let foldedFor = null;
   let manualFilm = false;
+  let feedbackTimer;
+
+  function feedback(message) {
+    const label = el('lesson-feedback');
+    clearTimeout(feedbackTimer);
+    label.textContent = message;
+    label.hidden = !message;
+    if (message) feedbackTimer = setTimeout(() => { label.hidden = true; }, 2000);
+  }
 
   function syncFilm() {
+    // Switching tools must leave the same paragraph under the reader's eyes.
+    // Restore the strip only after the last tool closes or the note changes.
+    if (foldedFor && foldedFor === lesson?.id && panel.hidden &&
+        (!el('pane-discuss').hidden || !el('annotation-sidebar').hidden)) return;
     const duplicate = !panel.hidden && lesson?.events.some(event => event.kind === 'capture');
     const strip = el('note-images');
     const button = el('toggle-film');
@@ -45,9 +76,12 @@ function bindClassroom() {
     }
   }
   el('toggle-film').addEventListener('click', () => {
-    if (!panel.hidden && lesson) manualFilm = true;
+    if (foldedFor || (!panel.hidden && lesson)) manualFilm = true;
   });
-  new MutationObserver(syncFilm).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+  const toolsObserver = new MutationObserver(syncFilm);
+  for (const tool of el('workspace-tools').children) {
+    toolsObserver.observe(tool, { attributes: true, attributeFilter: ['hidden'] });
+  }
 
   function activeTime() {
     if (!active) return 0;
@@ -72,14 +106,17 @@ function bindClassroom() {
     start.hidden = !available || (!active && isReadonly());
     start.textContent = active ? '回到课堂' : '开始上课';
     start.dataset.icon = active ? 'history' : 'play';
+    if (!state.openNote) review.welcome(active ? null : recap, active ? null : lastRead);
     live.hidden = !active;
     live.classList.toggle('paused', paused);
     if (active) live.title = (paused ? '已暂停' : '上课中') + ' · 返回「' + active.note_name + '」';
     el('back-to-lecture').hidden = !active || here;
     el('timeline-head').hidden = !lesson;
-    el('begin-lecture').hidden = !edit || Boolean(active) || !state.openNote;
+    editor.sync(edit ? lesson?.id : null);
+    el('begin-lecture').hidden = !edit || Boolean(active) || !state.openNote || editor.visible;
     el('begin-lecture').textContent = lesson ? '再上一节课' : '开始上课';
-    el('timeline-actions').hidden = !here || paused || !edit;
+    el('begin-lecture').classList.toggle('primary', !lesson);
+    el('timeline-actions').hidden = !here || paused || !edit || editor.visible;
     const pause = el('lecture-pause');
     pause.hidden = el('lecture-end').hidden = !here || !edit;
     pause.title = paused ? '继续上课' : '暂停上课';
@@ -143,8 +180,11 @@ function bindClassroom() {
 
   function reset() {
     generation++;
+    editor.reset();
     recapRequest++;
     recap = null;
+    lastRead = null;
+    review.welcome(null);
     recapButton.hidden = true;
     close();
     setActive(null);
@@ -180,6 +220,7 @@ function bindClassroom() {
       return new Option('第 ' + (list.length - i) + ' 次 · ' + when, item.id);
     }));
     if (detail) history.value = detail.id;
+    if (detail?.id !== lesson?.id) feedback('');
     lesson = detail;
     syncFilm();
     controls();
@@ -191,13 +232,15 @@ function bindClassroom() {
     if (!panel.hidden && state.openNote) refresh().catch(fail);
   }
 
-  async function refreshRecap() {
+  async function refreshRecap(recent = lastRead) {
     const serial = ++recapRequest;
+    lastRead = recent;
     recapButton.hidden = true;
     recap = null;
+    review.welcome(null, active ? null : lastRead);
     if (!available || !state.tree.length) return;
     // An older external plugin can still serve the normal note list.
-    const last = await api('GET', '/lectures/recap').catch(() => null);
+    const last = await api('GET', '/lectures/recap?include_question=true').catch(() => null);
     if (serial !== recapRequest || !last || state.openNote || !findNode(last.note_id)) return;
     recap = last;
     el('recap-time').textContent = lectureTime(last.elapsed_ms);
@@ -205,6 +248,7 @@ function bindClassroom() {
     el('recap-stats').textContent = last.capture_count + ' 张板书 · ' + last.pending_questions + ' 个待解疑问';
     recapButton.title = '回看「' + last.note_name + '」的时间轴';
     recapButton.hidden = false;
+    if (!active) review.welcome(last, lastRead);
   }
 
   function reveal() {
@@ -311,43 +355,48 @@ function bindClassroom() {
         if (event.attached && !imageIds(note).includes(captureId)) {
           await refreshFilm(note, await api('GET', notePath(noteId)));
         }
-        if (state.openNote === note && lesson?.id === id) await refresh(id, true);
+        if (state.openNote === note && lesson?.id === id) await refresh(id, !editor.visible);
       }
       return event.attached ? '已加入「' + name + '」 · ' + lectureTime(event.offset_ms) :
         '笔记已满，仍能从课堂时间轴和暂存区查看这张截图';
     });
   }
 
-  async function addMarker(kind, label) {
+  async function addMarker(kind, label, anchor) {
     const id = active?.id;
     if (!id || active.status !== 'running' || isReadonly()) throw Error('课堂已暂停或结束，无法添加标记。');
     return enqueue(async stamp => {
-      const event = await api('POST', path(id) + '/events', { kind, label });
+      const event = await api('POST', path(id) + '/events', { kind, label, anchor });
       if (stamp !== generation) return;
       say((kind === 'mark' ? '已标记重点' : '已记录疑问') + ' · ' + lectureTime(event.offset_ms));
       // A failed refresh must not invite the user to post a second copy.
-      if (state.openNote?.id === active?.note_id) await refresh(id, true).catch(fail);
+      if (state.openNote?.id === active?.note_id) {
+        await refresh(id, true).catch(fail);
+        if (lesson?.id === id && timeline.locate(event.id)) {
+          feedback(kind === 'mark' ? '已标记' : '已记下');
+        }
+      }
     });
   }
 
   function editEvent(event) {
     if (isReadonly() || !lesson) return;
-    editing = { event, id: lesson.id };
-    el('event-title').textContent = event ? event.kind === 'mark' ? '编辑重点' : '编辑疑问' : '记下疑问';
-    el('event-delete').hidden = !event;
-    el('event-label').value = event?.label || '';
-    el('event-label').placeholder = '例如，为什么不能直接代入 0？';
-    el('event-hint').textContent = event ? '课堂位置 ' + lectureTime(event.offset_ms) :
-      '保存时记录课堂时间，并关联最近一张板书。';
-    el('event-dialog').showModal();
-    el('event-label').select();
+    editor.begin(lesson, event, activeTime());
+    controls();
   }
 
   async function changeEvent(event, body) {
     if (!lesson || isReadonly()) throw Error('请先打开对应的课堂记录。');
     const id = lesson.id;
     await api(body ? 'PATCH' : 'DELETE', path(id) + '/events/' + encodeURIComponent(event.id), body);
-    if (lesson?.id === id) await refresh(id).catch(fail);
+    if (lesson?.id === id) {
+      await refresh(id).catch(fail);
+      if (lesson?.id === id) {
+        if (!body) feedback('已删除');
+        else if ('resolved' in body) feedback(body.resolved ? '已解决' : '已重开');
+        else feedback('已保存');
+      }
+    }
   }
 
   function activate(event) {
@@ -369,9 +418,7 @@ function bindClassroom() {
       if (item) spotlight(item);
       else say(event.label);
     } else if (event.capture_id) {
-      openBoardImage(event.capture_id, null, false, true).then(() => {
-        if (el('board-viewer').open && event.label) el('board-title').textContent = lectureTime(event.offset_ms) + ' · ' + event.label;
-      }).catch(fail);
+      review.open(event).catch(fail);
     } else if (!isReadonly()) editEvent(event);
     else say(event.label);
   }
@@ -399,6 +446,7 @@ function bindClassroom() {
       const dialog = button.closest('dialog');
       const message = dialog?.querySelector('[role=alert]');
       if (message) message.hidden = true;
+      const focused = button === document.activeElement;
       button.disabled = true;
       try { await fn(); }
       catch (error) {
@@ -407,7 +455,12 @@ function bindClassroom() {
           message.hidden = false;
         }
         fail(error);
-      } finally { button.disabled = false; }
+      } finally {
+        button.disabled = false;
+        if (focused && document.activeElement === document.body && button.checkVisibility()) {
+          button.focus({ preventScroll: true });
+        }
+      }
     };
     if (button.type === 'submit' && button.form) button.form.addEventListener('submit', run);
     else button.addEventListener('click', run);
@@ -415,7 +468,13 @@ function bindClassroom() {
 
   start.addEventListener('click', chooseCourse);
   live.addEventListener('click', () => returnToClass().catch(fail));
-  toggle.addEventListener('click', refreshLinks);
+  toggle.addEventListener('click', () => {
+    if (!panel.hidden && lesson) {
+      if (editor.visible) el('event-label').focus();
+      else timeline.focusCurrent();
+    }
+    refreshLinks();
+  });
   history.addEventListener('change', () => refresh(history.value).catch(fail));
   for (const button of document.querySelectorAll('[data-cancel-lesson]')) {
     button.addEventListener('click', () => button.closest('dialog').close());
@@ -427,22 +486,14 @@ function bindClassroom() {
   withButton('lecture-pause', () => control(active?.status === 'paused' ? 'resume' : 'pause'));
   withButton('lecture-mark', () => addMarker('mark', ''));
   withButton('lecture-question', () => editEvent(null));
-  withButton('event-save', async () => {
-    const label = el('event-label').value.trim();
-    if (!label) { el('event-label').focus(); return; }
-    if (editing.id !== lesson?.id) throw Error('课堂已切换，请先复制要保留的文字。');
-    if (editing.event) await changeEvent(editing.event, { label });
-    else await addMarker('question', label);
-    el('event-dialog').close();
-  });
-  withButton('event-delete', async () => {
-    if (editing.event && window.confirm('删除这条标记？关联的板书会保留。')) {
-      await changeEvent(editing.event);
-      el('event-dialog').close();
-    }
-  });
-  withButton('lecture-end', () => {
+  withButton('lecture-end', async () => {
     if (!active) return;
+    if (editor.pendingQuestion(active.id)) {
+      if (panel.hidden || active.id !== lesson?.id) await returnToClass();
+      el('event-label').focus();
+      say('还有一条疑问没有保存，按 Enter 先标记，或按 Esc 取消。');
+      return;
+    }
     el('end-summary').textContent = '「' + active.note_name + '」 · ' + lectureTime(activeTime());
     el('end-dialog').showModal();
   });
@@ -461,6 +512,7 @@ function bindClassroom() {
   });
   return {
     open, close, reset, restore, recordCapture, pauseOnClose, refreshLinks, refreshRecap,
+    confirmDraftExit: editor.confirmExit,
     get status() { return !isReadonly() ? active?.status : null; },
     get folded() { return Boolean(foldedFor); },
     get noteId() { return active?.note_id; },

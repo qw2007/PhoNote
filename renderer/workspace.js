@@ -34,7 +34,7 @@ function refreshLibrary() {
   }
   if (!state.openNote) {
     showCovers();
-    state.classroom.refreshRecap();
+    state.classroom.refreshRecap(recent.find(entry => entry.node.kind === 'note') || null);
   }
   if (state.openNote) setCourse(index.get(state.openNote.id)?.course);
   else setFocusMode(false);
@@ -183,6 +183,7 @@ function setCourse(course = '根目录') {
 
 function showDocument(note) {
   studySession(true);
+  resetCover();
   latest = [note.id, ...latest.filter(id => id !== note.id)].slice(0, 5);
   try { localStorage.setItem('phonote.recent', JSON.stringify(latest)); } catch { /* Window-only history. */ }
   setCourse(entries.find(entry => entry.node.id === note.id)?.course);
@@ -310,11 +311,48 @@ function bindFilm() {
   strip.addEventListener('scroll', refresh, { passive: true });
 }
 
+function resetCover() {
+  delete el('note-cover').dataset.pinned;
+  setCoverFolded(false);
+}
+
+function setCoverFolded(folded) {
+  const cover = el('note-cover');
+  if (cover.classList.contains('folded') === folded) return;
+  const button = el('toggle-cover');
+  const body = el('reader').hidden ? el('note-body') : el('reader');
+  // Compensate for the space reclaimed above the current paragraph. Avoid
+  // animating the height so the text stays still and selections remain intact.
+  const top = body.getBoundingClientRect().top;
+  const scroll = body.scrollTop;
+  cover.classList.toggle('folded', folded);
+  button.setAttribute('aria-expanded', String(!folded));
+  button.title = folded ? '展开封面' : '收起封面';
+  button.setAttribute('aria-label', button.title);
+  body.scrollTop = scroll + body.getBoundingClientRect().top - top;
+}
+
 function bindCover() {
   const minimal = el('hide-cover');
+  const cover = el('note-cover');
+  el('toggle-cover').addEventListener('click', () => {
+    cover.dataset.pinned = 'true';
+    setCoverFolded(!cover.classList.contains('folded'));
+  });
+  function fold(event) {
+    if (cover.dataset.pinned || cover.classList.contains('folded') || event.isComposing ||
+        minimal.checked || document.body.classList.contains('focused') || event.target.hidden || !state.openNote) return;
+    // Only collapse on scroll once the same line can remain under the pointer.
+    if (event.type === 'scroll' && event.target.scrollTop < cover.offsetHeight - 56) return;
+    setCoverFolded(true);
+  }
+  for (const node of [el('reader'), el('note-body')]) node.addEventListener('scroll', fold, { passive: true });
+  el('note-body').addEventListener('input', fold);
+  el('note-body').addEventListener('compositionend', fold);
   minimal.checked = preferredLayout('compact-cover');
   document.body.classList.toggle('minimal', minimal.checked);
   minimal.addEventListener('change', () => {
+    resetCover();
     document.body.classList.toggle('minimal', minimal.checked);
     rememberLayout('compact-cover', minimal.checked);
   });
