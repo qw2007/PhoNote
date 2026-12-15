@@ -27,7 +27,7 @@
         <button class="icon" id="toggle-library" data-icon="panel-left" aria-controls="library" aria-expanded="true" aria-label="课程侧栏" title="显示或收起课程侧栏（Ctrl+B）"></button>
       </div>
       <button type="button" id="search" data-icon="search" aria-label="搜索笔记或课程" title="搜索笔记或课程（Ctrl+K）" aria-keyshortcuts="Control+K Meta+K">
-        <span>搜索笔记或课程</span><kbd>Ctrl K</kbd>
+        <span>搜索课程、标题和正文</span><kbd>Ctrl K</kbd>
       </button>
       <div class="spacer"></div>
       <span id="mode"></span>
@@ -68,13 +68,18 @@
         <div class="pane" id="pane-buffer">
           <div class="pane-heading">
             <h2 data-icon="images">截图暂存区 <span id="buffer-count" class="count"></span></h2>
-            <button id="pick-all" class="quiet" type="button" hidden>全选</button>
+            <div class="pane-actions">
+              <button id="order-selection" class="quiet" type="button" hidden>排序</button>
+              <button id="pick-all" class="quiet" type="button" hidden>全选</button>
+            </div>
           </div>
           <div id="buffer" class="buffer"></div>
           <form class="buffer-actions" id="compose-form" hidden>
             <span id="destination" data-icon="folder"></span>
-            <input id="title" type="text" aria-label="新笔记标题" placeholder="新笔记标题（可选）" />
+            <input id="title" type="text" maxlength="200" aria-label="新笔记标题" placeholder="新笔记标题（可选）" />
+            <p id="batch-hint" role="status" hidden></p>
             <button type="submit" id="compose" data-icon="file-plus-2">组成笔记</button>
+            <button type="button" id="append-images" data-icon="plus" hidden><span></span></button>
           </form>
         </div>
       </section>
@@ -127,6 +132,8 @@
               <div class="pane-heading">
                 <button id="toggle-film" class="quiet" data-icon="chevron-down" type="button" aria-expanded="true" aria-controls="note-images">课堂截图 <span class="count" id="film-count"></span></button>
                 <div class="pane-actions film-tools">
+                  <button type="button" data-icon="rotate-ccw" class="quiet" id="undo-append" title="撤销刚才追加的截图" hidden>撤销</button>
+                  <button type="button" data-icon="list" class="icon" id="reorder-film" aria-label="调整截图顺序" title="调整截图顺序" hidden></button>
                   <button type="button" data-icon="panel-right" class="icon" id="film-layout" aria-label="截图与正文并排" title="截图与正文并排" aria-pressed="true"></button>
                   <span class="film-scroll">
                     <button type="button" data-icon="chevron-left" class="icon" id="film-prev" title="向前查看" aria-label="向前查看"></button>
@@ -301,11 +308,26 @@
 
     <dialog id="finder" aria-label="搜索课程和笔记">
       <div class="finder-head" data-icon="search">
-        <input type="search" id="query" placeholder="输入笔记或课程名称…" aria-label="搜索课程和笔记" autocomplete="off" autofocus role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true" />
+        <input type="search" id="query" maxlength="200" placeholder="搜索课程、标题或正文…" aria-label="搜索课程、标题或正文" autocomplete="off" autofocus role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true" />
         <button type="button" class="icon" id="finder-close" data-icon="x" aria-label="关闭搜索"></button>
       </div>
       <div id="matches" role="listbox" aria-label="搜索结果"></div>
       <div class="finder-foot"><span id="result-count" role="status"></span><span>↑ ↓ 选择　 Enter 打开　 Esc 关闭</span></div>
+    </dialog>
+
+    <dialog id="order-dialog" aria-labelledby="order-title">
+      <div class="pane-heading">
+        <h2 id="order-title">调整截图顺序</h2>
+        <button id="cancel-order" type="button" data-icon="x" class="icon" aria-label="取消排序"></button>
+      </div>
+      <p id="order-help">拖动图片调整顺序，也可以选中后按 Alt + ← / → 移动。</p>
+      <div id="order-list" role="group" aria-label="截图顺序" aria-describedby="order-help"></div>
+      <div class="order-actions">
+        <button type="button" id="earlier" data-icon="chevron-left">前移</button>
+        <button type="button" id="later" data-icon="chevron-right">后移</button>
+        <span id="order-position" role="status"></span>
+        <button type="button" id="confirm-order" class="primary">完成排序</button>
+      </div>
     </dialog>
 
     <dialog id="board-viewer" aria-labelledby="board-title">
@@ -458,6 +480,7 @@
     <script src="reading.js"></script>
     <script src="daylight.js"></script>
     <script src="timepiece.js"></script>
+    <script src="captures.js"></script>
     <script src="workspace.js"></script>
     <script src="app.js"></script>
   </body>

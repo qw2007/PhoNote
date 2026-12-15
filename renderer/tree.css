@@ -45,6 +45,7 @@
 }
 [aria-expanded=true] > .node .tree-marker::before { transform: rotate(90deg); }
 #pane-buffer {
+  container-type: inline-size;
   border-top: 1px solid var(--line);
   padding: 14px 16px 17px;
   max-height: 52%;
@@ -57,6 +58,8 @@
 .buffer {
   min-height: 74px;
   display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   overflow-y: auto;
   gap: 7px;
@@ -121,6 +124,44 @@
 #compose:hover:enabled { background: #444340; }
 #compose.ready { color: var(--accent-ink); background: var(--accent); font-weight: 600; }
 #compose.ready:hover:enabled { background: var(--highlight); }
+#pane-buffer .pane-actions { gap: 0; flex-shrink: 0; }
+#pane-buffer .pane-heading h2 { white-space: nowrap; gap: 5px; }
+#pane-buffer .quiet { font-size: 12px; padding-inline: 5px; }
+#buffer .load-older { grid-column: 1/-1; color: var(--muted); }
+#append-images { background: var(--accent-soft); color: var(--highlight); }
+#append-images span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+#append-images:hover:enabled { background: var(--hover); }
+#batch-hint, #order-help, #order-position { font-size: 12px; color: var(--secondary); }
+#order-dialog { width: min(800px, 93vw); padding: 20px; }
+#order-help { margin: 6px 0 14px; }
+#order-list {
+  max-height: 55dvh;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr));
+  gap: 12px;
+  padding: 4px;
+}
+#order-list .tile { cursor: grab; }
+#order-list .tile:active { cursor: grabbing; }
+#order-list .badge { opacity: 1; background: #151515d9; }
+#order-list .selected .badge { background: var(--accent); }
+#order-list .drop { outline: 2px dashed var(--highlight); outline-offset: 2px; }
+.order-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+#confirm-order { margin-left: auto; }
+#undo-append { font-size: 12px; color: var(--highlight); }
+@container (max-width: 214px) {
+  #pane-buffer .pane-heading h2::before { display: none; }
+  #pane-buffer .pane-heading h2 { font-size: 12px; }
+  #pane-buffer .pane-heading { gap: 2px; }
+  #pane-buffer .quiet { padding-inline: 3px; }
+  #pane-buffer #batch-hint { font-size: 11px; }
+}
+@media (max-height: 740px) {
+  #pane-buffer { max-height: 58%; padding-block: 9px; }
+  #pane-buffer .pane-heading { margin-bottom: 6px; }
+  .buffer-actions { margin-top: 6px; gap: 5px; }
+}
 @media (max-height: 540px) {
   .col-left { overflow-y: auto; }
   #pane-buffer { min-height: 210px; }

@@ -46,10 +46,12 @@ function resultRow(entry, tag) {
   return row;
 }
 
-function chooseEntry({ node }) {
+function chooseEntry({ node, query }) {
   if (el('finder').open) el('finder').close();
   if (node.kind === 'folder') setLibrary(true);
-  selectNode(node).catch(fail);
+  selectNode(node).then(() => {
+    if (query && state.openNote?.id === node.id && state.treeSelection === node.id) selectPassage(query);
+  }).catch(fail);
 }
 
 function highlightMatch(index) {
@@ -61,25 +63,96 @@ function highlightMatch(index) {
   rows[activeMatch].scrollIntoView({ block: 'nearest' });
 }
 
+// Keep course/title matches synchronous. Debounce body queries and discard
+// late replies, including replies that arrive after the library is switched.
+let searchRequest = 0;
+let searchTimer;
+
 function findMatches() {
-  const terms = el('query').value.trim().toLocaleLowerCase().split(/\s+/);
-  const results = entries.filter(entry => terms.every(term => entry.key.includes(term)));
+  const current = ++searchRequest;
+  clearTimeout(searchTimer);
+  const query = el('query').value.trim();
+  const terms = query.toLocaleLowerCase().split(/\s+/);
+  const local = entries.filter(entry => terms.every(term => entry.key.includes(term)));
+  showMatches(local, query ? '正在搜索正文…' : '');
+  if (!query) return;
+  searchTimer = setTimeout(async () => {
+    try {
+      const rows = await api('GET', '/notes?limit=80&query=' + encodeURIComponent(query));
+      if (current !== searchRequest || !el('finder').open) return;
+      const index = new Map(entries.map(item => [item.node.id, item]));
+      const used = new Set(local.map(item => item.node.id));
+      const extra = [];
+      for (const item of rows) {
+        const hit = index.get(item.id);
+        if (!hit || used.has(item.id)) continue;
+        extra.push({ ...hit, query, snippet: item.snippet });
+      }
+      showMatches(local.concat(extra), '', rows.length === 80);
+    } catch {
+      if (current === searchRequest && el('finder').open) showMatches(local, '正文搜索暂不可用');
+    }
+  }, 140);
+}
+
+function matchPreview(row, entry) {
+  const text = entry.snippet || '';
+  const start = text.toLocaleLowerCase().indexOf(entry.query.toLocaleLowerCase());
+  const line = document.createElement('p');
+  if (start < 0) line.textContent = '在正文中找到匹配内容';
+  else {
+    const end = start + entry.query.length;
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(start, end);
+    line.append(start > 16 ? '…' : '', text.slice(Math.max(0, start - 16), start),
+      mark, text.slice(end, end + 60), end + 60 < text.length ? '…' : '');
+  }
+  row.append(line);
+}
+
+function selectPassage(query) {
+  const editor = el('note-body');
+  const start = editor.value.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
+  if (start < 0) { say('正文有更新，未能定位原句'); return; }
+  setReading(false);
+  editor.focus();
+  editor.setSelectionRange(start, start + query.length);
+  // Mirror the wrapped lines up to the hit. setSelectionRange alone leaves a
+  // match beyond the first viewport off screen in Chromium.
+  const mirror = document.createElement('div');
+  const style = getComputedStyle(editor);
+  Object.assign(mirror.style, {
+    position: 'fixed', visibility: 'hidden', pointerEvents: 'none', width: editor.clientWidth + 'px',
+    font: style.font, lineHeight: style.lineHeight, padding: style.padding, whiteSpace: 'pre-wrap',
+    overflowWrap: 'break-word', letterSpacing: style.letterSpacing, tabSize: style.tabSize,
+  });
+  mirror.textContent = editor.value.slice(0, start + 1);
+  document.body.append(mirror);
+  editor.scrollTop = Math.max(0, mirror.offsetHeight - editor.clientHeight * .42);
+  mirror.remove();
+  say('已定位正文中的「' + query + '」');
+}
+
+function showMatches(results, status, limited = false) {
+  const lastId = matches[activeMatch]?.node.id;
   matches = results.slice(0, 80);
   el('query').removeAttribute('aria-activedescendant');
   const rows = matches.map((entry, index) => {
     const row = resultRow(entry, 'div');
     row.id = 'match-' + index;
     row.setAttribute('role', 'option');
+    if (entry.query) matchPreview(row, entry);
     row.addEventListener('click', () => chooseEntry(entry));
     return row;
   });
   el('matches').replaceChildren(...rows);
-  if (!rows.length) el('matches').append(hint(entries.length ? '没有找到匹配的课程或笔记' : '建好第一篇笔记后就可以搜索了'));
-  el('result-count').textContent = results.length > matches.length ? '前 80 项，共 ' + results.length + ' 项' : results.length + ' 项';
-  highlightMatch(0);
+  if (!rows.length) el('matches').append(hint(status || (entries.length ? '没有找到匹配的课程或笔记' : '建好第一篇笔记后就可以搜索了')));
+  el('result-count').textContent = status || (limited || results.length > 80 ? '显示前 ' + rows.length + ' 项' : rows.length + ' 项');
+  highlightMatch(Math.max(0, matches.findIndex(entry => entry.node.id === lastId)));
 }
 
 function openFinder() {
+  matches = [];
   el('query').value = '';
   el('finder').showModal();
   findMatches();
@@ -259,9 +332,20 @@ function bindWorkspace() {
   el('browse').addEventListener('click', openFinder);
   el('search').addEventListener('click', openFinder);
   el('finder-close').addEventListener('click', () => el('finder').close());
-  el('query').addEventListener('input', findMatches);
+  el('query').addEventListener('input', event => {
+    if (!event.isComposing) { matches = []; findMatches(); }
+  });
+  el('query').addEventListener('compositionend', findMatches);
+  el('finder').addEventListener('close', () => {
+    clearTimeout(searchTimer);
+    ++searchRequest;
+    matches = [];
+    el('matches').replaceChildren();
+  });
   el('query').addEventListener('keydown', event => {
-    if (event.isComposing || !matches.length) return;
+    if (event.isComposing) return;
+    if (event.key === 'Escape') { event.preventDefault(); el('finder').close(); return; }
+    if (!matches.length) return;
     switch (event.key) {
       case 'ArrowUp': highlightMatch(activeMatch - 1); break;
       case 'ArrowDown': highlightMatch(activeMatch + 1); break;

@@ -8,7 +8,6 @@ const state = {
   treeSelection: null,
   openNote: null,
   selected: new Set(),
-  previews: new Map(),
   blobs: new Map(),
   revisions: [],
 };
@@ -176,6 +175,7 @@ function updateTreeActions() {
   const destination = findNode(parentForCreation())?.name || '根目录';
   el('destination').textContent = '存入 ' + destination;
   el('compose').title = `在「${destination}」中组成笔记`;
+  updatePicks();
 }
 
 async function selectNode(node, focus = true) {
@@ -235,75 +235,17 @@ function treeKey(event) {
 // ---------------------------------------------------------------- 图片区
 
 async function imageUrl(image) {
-  const cached = state.previews.get(image.capture_id) || state.blobs.get(image.capture_id);
+  const cache = state.blobs;
+  const cached = cache.get(image.capture_id);
   if (cached) {
     return cached;
   }
   // 图片字节走主进程取：渲染进程的 fetch 会被 CSP 的 default-src 'self' 挡住（页面是 file://）。
   const dataUrl = await window.phonote.image(image.capture_id);
-  if (dataUrl) {
-    state.blobs.set(image.capture_id, dataUrl);
-  }
+  // A long lecture can contain hundreds of full-size boards. Evict old data
+  // URLs while the visible <img> elements retain their own references.
+  if (dataUrl && cache === state.blobs) cachePreview(image.capture_id, dataUrl);
   return dataUrl;
-}
-
-let bufferRequest = 0;
-async function loadBuffer() {
-  const request = ++bufferRequest;
-  const captures = await api('GET', '/captures?limit=60&unused_only=true');
-  if (request !== bufferRequest) return;
-  const container = el('buffer');
-  container.replaceChildren();
-  el('buffer-count').textContent = String(captures.length);
-  el('compose-form').hidden = el('pick-all').hidden = !captures.length || isReadonly();
-  const available = new Set(captures.map(capture => capture.capture_id));
-  for (const id of state.selected) if (!available.has(id)) state.selected.delete(id);
-  updatePicks();
-  if (captures.length === 0) {
-    container.append(hint(captureHint()));
-    return;
-  }
-  for (const [index, capture] of captures.entries()) {
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.dataset.capture = capture.capture_id;
-    tile.className = 'tile';
-    tile.setAttribute('aria-label', `选择截图 ${index + 1}，${capture.width} × ${capture.height}`);
-    tile.disabled = isReadonly();
-    tile.title = `${capture.width}×${capture.height} · ${capture.bytes} 字节`;
-    const image = document.createElement('img');
-    image.alt = '';
-    const src = await imageUrl(capture);
-    if (request !== bufferRequest) return;
-    image.src = src || '';
-    const badge = document.createElement('span');
-    badge.className = 'badge';
-    tile.append(image, badge);
-    tile.addEventListener('click', () => {
-      if (state.selected.has(capture.capture_id)) {
-        state.selected.delete(capture.capture_id);
-      } else {
-        state.selected.add(capture.capture_id);
-      }
-      updatePicks();
-    });
-    container.append(tile);
-  }
-  updatePicks();
-}
-
-function updatePicks() {
-  const order = [...state.selected];
-  const tiles = el('buffer').querySelectorAll('.tile');
-  for (const tile of tiles) {
-    const index = order.indexOf(tile.dataset.capture);
-    tile.classList.toggle('selected', index !== -1);
-    tile.setAttribute('aria-pressed', String(index !== -1));
-    tile.querySelector('.badge').textContent = index === -1 ? '' : String(index + 1);
-  }
-  el('pick-all').textContent = order.length && order.length === tiles.length ? '取消全选' : '全选';
-  el('compose').classList.toggle('ready', Boolean(order.length));
-  el('compose').textContent = order.length ? '组成笔记 · ' + order.length + ' 张' : '组成笔记';
 }
 
 // ---------------------------------------------------------------- 现有笔记区
@@ -810,38 +752,6 @@ async function deleteSelected() {
   say('已删除');
 }
 
-async function composeNote() {
-  requireWrite();
-  if (state.selected.size === 0) {
-    say('先在截图暂存区选至少一张图');
-    return;
-  }
-  const button = el('compose');
-  if (button.disabled) return;
-  button.disabled = true;
-  const initialTitle = el('title').value;
-  const captureIds = [...state.selected];
-  const parentId = parentForCreation();
-  const serial = treeSelectionSerial;
-  try {
-    await flushNoteEdits();
-    const composed = await api('POST', '/notes', {
-      parent_id: parentId,
-      capture_ids: captureIds,
-      title: initialTitle.trim() || `笔记 ${new Date().toLocaleString('zh-CN')}`,
-      body_md: '',
-    });
-    for (const id of captureIds) state.selected.delete(id);
-    if (el('title').value === initialTitle) el('title').value = '';
-    await Promise.all([loadTree(), loadBuffer()]);
-    if (serial !== treeSelectionSerial) return;
-    await selectNode(composed);
-    say(`已组成笔记：${composed.name}（${(composed.images || []).length} 张图）`);
-  } finally {
-    button.disabled = isReadonly();
-  }
-}
-
 async function exportNote() {
   if (!state.openNote) {
     say('先选一篇笔记');
@@ -858,7 +768,7 @@ async function exportNote() {
 async function captureNow() {
   requireWrite();
   const payload = await window.phonote.capture();
-  state.previews.set(payload.capture.capture_id, payload.preview);
+  cachePreview(payload.capture.capture_id, payload.preview);
   await loadBuffer();
   say('截图已放入暂存区');
 }
@@ -1024,9 +934,8 @@ async function saveSettings(event) {
     state.tree = [];
     collapsedFolders.clear();
     closeTreeEdit();
-    state.blobs.clear();
-    state.previews.clear();
-    state.selected.clear();
+    state.blobs = new Map();
+    resetBuffer();
     el('buffer').replaceChildren();
     el('buffer-count').textContent = '0';
     el('compose-form').hidden = el('pick-all').hidden = true;
@@ -1187,16 +1096,7 @@ async function boot() {
   });
 
   el('capture').addEventListener('click', () => captureNow().catch(fail));
-  el('compose-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    composeNote().catch(fail);
-  });
-  el('pick-all').addEventListener('click', () => {
-    const tiles = el('buffer').querySelectorAll('.tile');
-    if (state.selected.size === tiles.length) state.selected.clear();
-    else for (const tile of tiles) state.selected.add(tile.dataset.capture);
-    updatePicks();
-  });
+  bindBuffer();
   el('save').addEventListener('click', () => saveNote().catch(fail));
   el('new-folder').addEventListener('click', () => startTreeEdit('folder'));
   el('new-note').addEventListener('click', () => startTreeEdit('note'));
@@ -1281,7 +1181,7 @@ async function boot() {
 
   window.phonote.onCaptured(async (payload) => {
     try {
-      state.previews.set(payload.capture.capture_id, payload.preview);
+      cachePreview(payload.capture.capture_id, payload.preview);
       await loadBuffer();
       say('截图已放入暂存区');
     } catch (error) {

@@ -1,6 +1,6 @@
 {
   "name": "phonote",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "PhoNote：网课截图 → AI 笔记（自带本机后端的桌面版）",
   "author": "PhoNote contributors",
@@ -14,10 +14,11 @@
     "showcase": "node scripts/showcase.cjs",
     "start": "electron .",
     "test:workspace": "node scripts/check-workspace.cjs",
+    "test:captures": "node scripts/check-captures.cjs",
     "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1",
-    "postpackage": "npm run test:workspace",
+    "postpackage": "npm run test:workspace && npm run test:captures",
     "installer": "electron-builder --win nsis --publish never",
-    "postinstaller": "node scripts/check-workspace.cjs dist-installer/win-unpacked/PhoNote.exe"
+    "postinstaller": "node scripts/check-workspace.cjs dist-installer/win-unpacked/PhoNote.exe && node scripts/check-captures.cjs dist-installer/win-unpacked/PhoNote.exe"
   },
   "devDependencies": {
     "electron": "45.6.1",
