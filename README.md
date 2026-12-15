@@ -2,11 +2,13 @@
 
 **给上网课的人用的 Windows 截图笔记本。** 老师讲到第 18 分 42 秒，你记下“为什么不能直接代入 h = 0？”。下课后点这条疑问，PhoNote 会打开当时的板书，让你对照原图补完推导。截图、课堂记录、Markdown 编辑、批注和导出都能在本机完成，AI 按需开启。
 
-[下载 Windows 版](https://github.com/qw2007/PhoNote/releases) · [34 秒实机演示（0.8.0）](https://github.com/qw2007/PhoNote/releases/download/v0.8.0/PhoNote-0.8.0-demo.mp4) · [跟一节网课试用](#跟一节网课试用) · [从源码运行](#从源码运行) · [视觉设计与实现](docs/design/Sunprint.md)
+**Windows x64 · v0.9.0**　[下载安装版 EXE](https://github.com/qw2007/PhoNote/releases/download/v0.9.0/PhoNote-Setup-0.9.0-x64.exe) · [下载便携版 ZIP](https://github.com/qw2007/PhoNote/releases/download/v0.9.0/PhoNote-0.9.0-win32-x64.zip) · [39 秒实机演示](https://github.com/qw2007/PhoNote/releases/download/v0.9.0/PhoNote-0.9.0-demo.mp4) · [发布说明](https://github.com/qw2007/PhoNote/releases/tag/v0.9.0)
+
+[课堂时间轴](#课堂时间轴) · [跟一节网课试用](#跟一节网课试用) · [从源码运行](#从源码运行) · [视觉设计与实现](docs/design/Sunprint.md)
 
 ![在课堂时间轴选中 18:42 的疑问，对照两次板书和导数推导复习](docs/images/lecture-timeline.png)
 
-*本页展示 0.9.0 源码构建的 Windows 桌面版。课件、课堂时间与近七天学习记录来自临时演示库。下载前请核对 [发布页](https://github.com/qw2007/PhoNote/releases) 的实际版本。*
+*截图与视频来自 PhoNote 0.9.0 的 Windows 桌面版。课件、课堂时间与近七天学习记录来自临时演示库。*
 
 ## 从一节课开始
 
@@ -53,7 +55,7 @@
 
 ## 上课前安装
 
-1. 在发布页展开目标版本的 **Assets**，下载 `PhoNote-Setup-<版本>-x64.exe`，双击安装。也可以下载 `PhoNote-<版本>-win32-x64.zip`，完整解压后双击 `PhoNote.exe`。两种 Windows x64 发行包都自带后端和 Python 运行时。当前构建未签名，请核对下载来源。[GitHub Releases](https://github.com/qw2007/PhoNote/releases)
+1. 下载页面顶部的安装版，双击安装。也可以将便携版 ZIP 完整解压到新文件夹，运行 `PhoNote.exe`。两种版本都自带本机笔记服务和 Python 运行时。Windows 程序未签名，可用 [SHA-256 校验文件](https://github.com/qw2007/PhoNote/releases/download/v0.9.0/PhoNote-0.9.0-SHA256SUMS.txt) 核对下载内容。升级前请保存笔记、退出旧版并[备份笔记库](#导出与备份)。[查看所有版本](https://github.com/qw2007/PhoNote/releases)
 2. 打开右上角 **设置 → 本机服务**，勾选 **使用内置后端**。默认笔记目录是 `%USERPROFILE%\PhoNote`，默认 AI 模式是 `off`。保存后检查左下角的服务指示灯。要查看端口，请回到 **设置 → 本机服务**。
 3. 在课件窗口按一次 `Ctrl+Alt+P`，切回 PhoNote 检查左下方 **截图暂存区** 有没有缩略图。用副屏听课时，在 **设置 → 截图 → 课件屏幕** 按预览图选中播放课件的屏幕并保存。默认跟随系统主屏幕。固定的屏幕断开后，PhoNote 会提示重新选择。若快捷键被占用，可在 **截图热键 → 录制** 中换一个组合。
 
