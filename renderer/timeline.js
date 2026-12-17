@@ -74,7 +74,8 @@ function bindTimeline({ edit, resolve, activate }) {
       text.textContent = event.label;
       open.append(text);
     }
-    open.title = (event.capture_id ? '回看板书 · ' : '') + (event.label || label.textContent);
+    const compare = lesson.status === 'ended' && ['question', 'mark'].includes(event.kind);
+    open.title = (compare ? '对照复习 · ' : event.capture_id ? '回看板书 · ' : '') + (event.label || label.textContent);
     open.addEventListener('click', () => {
       select(index);
       activate(event);

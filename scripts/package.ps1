@@ -19,6 +19,8 @@ if (-not (Test-Path $electronDist)) { throw "找不到 electron 发行版：$ele
 if (-not (Test-Path $backend)) { throw "找不到后端：$backend（先按 README 里的 PyInstaller 步骤构建）" }
 if (-not (Test-Path $backendInfo)) { throw "找不到后端构建来源信息：$backendInfo（请重新构建后端）" }
 
+node (Join-Path $PSScriptRoot "prepare-math.cjs")
+if ($LASTEXITCODE -ne 0) { throw "无法准备离线公式资源" }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 Get-ChildItem -LiteralPath $electronDist | Where-Object { $_.Name -ne "electron.exe" } | Copy-Item -Destination $out -Recurse -Force

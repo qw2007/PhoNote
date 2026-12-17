@@ -50,3 +50,11 @@ test('counts exclude spaces and line breaks and count supplementary characters o
   assert.equal(count(' 课 堂\n𝑥²\t'), 4);
   assert.equal(count(''), 0);
 });
+
+test('standalone math keeps its own source range even without blank lines or a renderer', () => {
+  const text = '先约分\n$$f(x)=x^2$$\n再取极限';
+  const { tree, offset } = view(text);
+  assert.equal(tree.length, 3);
+  assert.equal(tree[1].firstChild.value, '$$f(x)=x^2$$');
+  assert.equal(offset(tree[2].firstChild, 0, false), text.indexOf('再'));
+});

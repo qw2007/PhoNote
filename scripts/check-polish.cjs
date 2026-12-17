@@ -122,7 +122,7 @@ async function checkReview({ page, resize, seed, seedLecture }) {
   assert.deepEqual(await reading(), before);
   for (const control of ['.event-resolve', '.event-row[data-kind=question] .event-edit']) {
     const rect = await q(control).boundingBox();
-    assert.ok(rect.width >= 34 && rect.height >= 34, 'Enlarge the question action hit targets');
+    assert.ok(rect.width >= 34 && rect.height >= 34, 'Question controls need 34 px hit targets: ' + JSON.stringify(rect));
   }
   await q('#home').click();
   await q('#lecture-recap').waitFor();
@@ -143,6 +143,8 @@ async function checkReview({ page, resize, seed, seedLecture }) {
     assert.deepEqual(layout, { overflow: false, collision: false, visible: true }, 'Resume at ' + w);
   }
   await q('#resume-question').click();
+  await q('#review-image[data-capture]').waitFor();
+  await q('#review-expand').click();
   await q('#board-frame').waitFor();
   assert.match(await q('#board-title').innerText(), /18:42.*为什么不能直接代入/);
   assert.match(await q('#board-count').innerText(), /1\s*\/\s*2/);
@@ -166,15 +168,18 @@ async function checkReview({ page, resize, seed, seedLecture }) {
   await q('#discuss-input').fill('自己的草稿');
   await q('#toggle-timeline').click();
   await q('#timeline-events [data-kind=question] .event-open').click();
-  await page.evaluate(() => { window.confirm = () => false; });
+  await q('#review-image[data-capture]').waitFor();
+  await q('#review-expand').click();
+  await page.evaluate(() => { window.originalConfirm = window.confirm; window.confirm = () => false; });
   await q('#board-ask').click();
   assert.equal(await q('#board-viewer').isVisible(), true, 'Cancelling replacement leaves the original draft untouched');
   assert.equal(await q('#discuss-input').inputValue(), '自己的草稿');
   assert.equal(await q('#note-images input:checked').count(), 0);
-  await page.evaluate(() => { delete window.confirm; });
+  await page.evaluate(() => { window.confirm = window.originalConfirm; });
   await q('#board-resolve').click();
   await q('#board-resolve[aria-pressed=true]').waitFor();
   await page.keyboard.press('Escape');
+  await q('#review-close').click();
   await q('#home').click();
   await q('#lecture-recap').filter({ hasText: '0 个待解疑问' }).waitFor();
   assert.equal(await q('#resume-question').isVisible(), false, 'No stale question on the home screen');
@@ -251,6 +256,11 @@ async function checkBlankBoard({ page, app, resize }) {
   await q('#begin-lecture').waitFor();
   await q('#home').click();
   await q('#resume-question').filter({ hasText: '回看疑问' }).click();
+  await q('#review-label').filter({ hasText: '第一步没听清楚' }).waitFor();
+  assert.ok(await q('#review-no-image').isVisible());
+  assert.ok(await q('#review-expand').isDisabled());
+  await q('#review-close').click();
+  await q('#toggle-timeline').click();
   await q('.event-row.current .event-open:focus').filter({ hasText: '第一步没听清楚' }).waitFor();
   assert.equal(await q('#board-viewer').isVisible(), false, 'A later screenshot cannot claim a time-only question');
 }
@@ -265,6 +275,7 @@ async function checkClose({ page, resize, app }) {
   await q('#lecture-question').click();
   await q('#event-label').fill('还没写完');
   await page.evaluate(() => {
+    window.originalConfirm = window.confirm;
     window.confirm = text => {
       document.body.dataset.confirm = text;
       return false;
@@ -275,7 +286,7 @@ async function checkClose({ page, resize, app }) {
   assert.equal(await q('#event-label').inputValue(), '还没写完');
   assert.equal(await q('#note-body').getAttribute('readonly'), null);
   await q('#event-label').press('Escape');
-  await page.evaluate(() => { delete window.confirm; });
+  await page.evaluate(() => { window.confirm = window.originalConfirm; });
   await q('#lecture-end').click();
   await q('#end-confirm').click();
   await q('#begin-lecture').waitFor();

@@ -80,7 +80,7 @@ const openBoardImage = (() => {
   }
 
   async function open(captureId, rect = null, selectRegion = false, fromTimeline = false) {
-    const note = state.openNote;
+    const note = state.sample?.note || state.openNote;
     if (!note) return;
     // An overflow frame is still part of the class, even though the note has
     // reached its image limit. It can be viewed but not annotated on this note.
@@ -120,12 +120,12 @@ const openBoardImage = (() => {
       return;
     }
     if (current !== request || !dialog.open) return;
-    if (state.openNote?.id !== request.noteId) {
+    if ((state.sample?.note || state.openNote)?.id !== request.noteId) {
       dialog.close();
       return;
     }
     frame.hidden = false;
-    select.disabled = isReadonly() || detached;
+    select.disabled = Boolean(state.sample) || isReadonly() || detached;
     control('fit').disabled = false;
     setSelectionMode(selectRegion);
     if (rect) {
@@ -144,7 +144,7 @@ const openBoardImage = (() => {
   }
 
   function step(direction) {
-    if (!current || current.noteId !== state.openNote?.id) return;
+    if (!current || current.noteId !== (state.sample?.note || state.openNote)?.id) return;
     const target = current.images[current.index + direction];
     if (target) open(target.capture_id, null, selecting).catch(fail);
   }

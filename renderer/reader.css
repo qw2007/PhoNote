@@ -1,0 +1,109 @@
+/* The page can change paper and type without tinting the original slides. */
+#reading-style { anchor-name: --type-button; }
+#reading-settings {
+  position-anchor: --type-button;
+  inset: calc(anchor(bottom) + 6px) clamp(8px, anchor(right), 100% - 202px) auto auto;
+  position-try-fallbacks: flip-block;
+  margin: 0;
+  width: 194px;
+  padding: 12px;
+  background: #252422;
+  color: #f5efe7;
+  border: 1px solid #ffffff26;
+  border-radius: 13px;
+  box-shadow: var(--shadow);
+  --ink: #f2eee7;
+  --muted: #c3beb6;
+  --line: #ffffff21;
+  --hover: #ffffff10;
+  --accent: #ff7946;
+}
+#reading-settings .row { justify-content: space-between; gap: 8px; }
+#reading-settings .row + .row { margin-top: 10px; }
+#reading-settings button { font: 13px/1.45 var(--sans); min-height: 32px; }
+#reading-settings [aria-pressed] { flex: 1; border: 1px solid transparent; }
+#reading-settings [aria-pressed=true] { border-color: #ff7946; box-shadow: 0 0 0 1px #ff7946; }
+#tone-dark { background: #181818; color: #fcf6ed; }
+#tone-paper { background: #f5eee0; color: #2c241c; }
+#size-default { font-variant-numeric: tabular-nums; }
+.paper { min-width: 0; }
+body .paper :is(#reader, #note-body), body.focused .paper :is(#reader, #note-body) {
+  font-size: var(--reading-size, 16px);
+  color: var(--reading-ink, #ebe7df);
+  scroll-padding-block: 10px;
+  overflow-anchor: none;
+}
+#reader { container-type: inline-size; }
+#reader :is(h2, h3, h4) { color: var(--ink); }
+#reader h2 { font-size: 1.49em; }
+#reader h3 { font-size: 1.21em; }
+#reader h4 { font-size: 1.08em; }
+#reader :is(h2,h3,h4,p,li,blockquote,pre) { position: relative; }
+.math { white-space: normal; }
+.math .katex { font-size: 1.13em; }
+.display-math { display: block; max-width: 100%; }
+.math .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  margin: .36em 0;
+  padding: .4em 1px .5em;
+  scrollbar-width: thin;
+}
+.math .katex-display > .katex {
+  font-size: min(1.24em, max(14px, 5.2cqw));
+  width: max-content;
+  text-align: left;
+}
+body.paper-tone .paper {
+  --reading-ink: #393127;
+  --ink: #251f19;
+  --muted: #6b6053;
+  --secondary: #51483e;
+  --accent: #b63f12;
+  --highlight: #96340e;
+  --accent-soft: #da5d1613;
+  --line: #38220923;
+  --line-strong: #38220944;
+  --hover: #39240912;
+  --error: #b22324;
+  --paper-bg: #f6f0e4;
+  color: var(--ink);
+  color-scheme: light;
+  background: var(--paper-bg);
+  scrollbar-color: #67553755 transparent;
+  border-radius: 9px;
+}
+body.paper-tone:not(.comparing) .paper { padding: 0 15px 7px; margin-top: 10px; }
+body.paper-tone .paper .switch { background: #5f411913; }
+body.paper-tone .paper button:is(.icon, .quiet):is(:hover,:focus-visible):enabled {
+  color: var(--ink);
+  background-color: var(--hover);
+}
+body.paper-tone #reading-settings button.icon:is(:hover,:focus-visible):enabled { color: #fff; }
+body.paper-tone .paper .editor-state.error { color: #9e2215; }
+body.paper-tone .paper .switch button[aria-pressed=true] { background: #fffaf2; box-shadow: 0 1px 3px #48351e24; }
+body.paper-tone #reader, body.paper-tone #reader :is(h2,h3,h4) {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+}
+body.paper-tone #reader :is(code, pre) { background: #7d4d1d10; color: #883907; }
+body.paper-tone #note-tools { background: #fffaf2; }
+body.paper-tone .paper ::selection { background: #ffca99; color: #24180e; }
+#reader .editing-passage { padding: 6px 0; background: none; white-space: normal; }
+#passage-input {
+  display: block;
+  resize: none;
+  width: 100%;
+  font: var(--reading-size)/1.75 var(--sans);
+  background: var(--paper-bg, var(--well));
+  color: var(--ink);
+  caret-color: var(--accent);
+}
+.passage-tools { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+.passage-tools button { font: 13px/1.45 var(--sans); color: var(--ink); background: var(--hover); }
+.passage-tools button:last-child { color: var(--highlight); }
+@container (max-width: 480px) {
+  .writing-bar .switch button { padding-inline: 7px; }
+  .writing-bar .switch button::before { display: none; }
+  .writing-bar .editor-state:not(.error) { display: none; }
+}

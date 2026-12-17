@@ -23,6 +23,7 @@ function refreshLibrary() {
   const notes = recent.length ? recent : entries.filter(entry => entry.node.kind === 'note');
   el('return-list').replaceChildren();
   el('start-list').hidden = Boolean(notes.length);
+  el('sample-intro').hidden = Boolean(notes.length) || preferredLayout('skip-example');
   el('return-title').textContent = recent.length ? '最近打开' : notes.length ? '课程笔记' : '开始学习';
   el('browse').hidden = !entries.length;
   el('recent-views').hidden = !notes.length;
@@ -132,21 +133,8 @@ function selectPassage(query) {
   const start = editor.value.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
   if (start < 0) { say('正文有更新，未能定位原句'); return; }
   setReading(false);
-  editor.focus();
-  editor.setSelectionRange(start, start + query.length);
-  // Mirror the wrapped lines up to the hit. setSelectionRange alone leaves a
-  // match beyond the first viewport off screen in Chromium.
-  const mirror = document.createElement('div');
-  const style = getComputedStyle(editor);
-  Object.assign(mirror.style, {
-    position: 'fixed', visibility: 'hidden', pointerEvents: 'none', width: editor.clientWidth + 'px',
-    font: style.font, lineHeight: style.lineHeight, padding: style.padding, whiteSpace: 'pre-wrap',
-    overflowWrap: 'break-word', letterSpacing: style.letterSpacing, tabSize: style.tabSize,
-  });
-  mirror.textContent = editor.value.slice(0, start + 1);
-  document.body.append(mirror);
-  editor.scrollTop = Math.max(0, mirror.offsetHeight - editor.clientHeight * .42);
-  mirror.remove();
+  revealSource(start, start + query.length);
+  state.position.save();
   say('已定位正文中的「' + query + '」');
 }
 
@@ -182,6 +170,7 @@ function setCourse(course = '根目录') {
 }
 
 function showDocument(note) {
+  state.paragraph?.reset();
   studySession(true);
   resetCover();
   latest = [note.id, ...latest.filter(id => id !== note.id)].slice(0, 5);
@@ -193,14 +182,17 @@ function showDocument(note) {
   el('note-images').scrollTop = el('note-images').scrollLeft = 0;
   if (overlay.matches || (compact.matches && document.querySelector('.tools > :not([hidden])'))) setLibrary(false);
   if (overlay.matches) dismissTools();
-  el('note-body').scrollTop = 0;
   document.querySelector('.pages').scrollTop = 0;
-  setReading(false);
-  refreshBody();
+  readingSelection = null;
+  state.position.open(note);
+  if (el('reader').hidden) refreshBody();
   state.classroom.open(note);
 }
 
 function closeDocument() {
+  state.paragraph?.reset();
+  state.position.save();
+  state.position.close();
   state.openNote = null;
   state.classroom.close();
   el('note').classList.add('hidden');
@@ -216,6 +208,8 @@ function closeDocument() {
 }
 
 async function goHome() {
+  if (state.sample) { state.compare.leave(); return; }
+  if (!state.compare.confirmExit('返回工作台')) return;
   if (overlay.matches) {
     dismissTools();
     setLibrary(false);
@@ -340,7 +334,7 @@ function bindCover() {
     setCoverFolded(!cover.classList.contains('folded'));
   });
   function fold(event) {
-    if (cover.dataset.pinned || cover.classList.contains('folded') || event.isComposing ||
+    if (state.compare.active || cover.dataset.pinned || cover.classList.contains('folded') || event.isComposing ||
         minimal.checked || document.body.classList.contains('focused') || event.target.hidden || !state.openNote) return;
     // Only collapse on scroll once the same line can remain under the pointer.
     if (event.type === 'scroll' && event.target.scrollTop < cover.offsetHeight - 56) return;
@@ -365,6 +359,7 @@ function bindWorkspace() {
   } catch { /* Start without history if storage is unavailable. */ }
   studySession = bindDaylight();
   bindWorkbench();
+  bindExample();
   el('home').addEventListener('click', () => goHome().catch(fail));
   el('start-capture').addEventListener('click', () => el('capture').click());
   el('start-note').addEventListener('click', () => el('new-note').click());
@@ -416,13 +411,16 @@ function bindWorkspace() {
   });
   bindFilm();
   bindReadingSelection();
+  state.position = bindPosition();
+  state.paragraph = bindParagraph();
+  bindReadingStyle();
   bindCover();
   bindScenery();
   el('note-body').addEventListener('input', refreshBody);
   el('read').addEventListener('click', () => setReading(true));
   el('write').addEventListener('click', () => {
     setReading(false);
-    el('note-body').focus();
+    el('note-body').focus({ preventScroll: true });
   });
   const focus = () => setFocusMode(!document.body.classList.contains('focused'));
   el('focus-mode').addEventListener('click', focus);

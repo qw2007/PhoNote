@@ -138,6 +138,7 @@ function showAttachments(choices) {
 }
 
 function draftBoardQuestion(event) {
+  if (state.sample) return;
   const input = el('discuss-input');
   if (!state.openNote || input.disabled) return;
   const choices = [...el('note-images').querySelectorAll('input')];
@@ -150,10 +151,13 @@ function draftBoardQuestion(event) {
   input.value = event.label;
   updateContextCount();
   el('board-viewer').close();
+  state.compare?.leave();
   if (el('pane-discuss').hidden) el('toggle-discuss').click();
+  if (match) state.classroom.showDiscussionBoard();
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
-  say(match ? '已准备好疑问和板书，尚未发送。' : '这张板书未附在笔记中，仅填入了问题文字。');
+  say(match ? '已准备好疑问和板书，尚未发送。' :
+    event.capture_id ? '这张板书未附在笔记中，仅填入了问题文字。' : '已填入问题文字，尚未发送。');
 }
 
 function updateContextCount() {

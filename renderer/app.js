@@ -235,6 +235,7 @@ function treeKey(event) {
 // ---------------------------------------------------------------- 图片区
 
 async function imageUrl(image) {
+  if (state.sample?.images.has(image.capture_id)) return state.sample.images.get(image.capture_id);
   const cache = state.blobs;
   const cached = cache.get(image.capture_id);
   if (cached) {
@@ -268,7 +269,7 @@ function renderSaveState() {
   const badge = el('editor-save-state');
   const dirty = hasNoteEdits();
   let label = '已保存';
-  if (!state.openNote) label = '';
+  if (!state.openNote) label = state.sample ? '退出示例后重置' : '';
   else if (isReadonly()) label = '只读';
   else if (pendingSave) label = '正在保存…';
   else if (dirty) label = saveFailed ? '保存失败 · 请重试' : '待保存';
@@ -317,7 +318,7 @@ function scheduleNoteSave() {
 function bindEditor() {
   el('note-body').addEventListener('input', scheduleNoteSave);
   window.addEventListener('keydown', (event) => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+    if (state.sample || event.isComposing || event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
         event.key.toLowerCase() !== 's' || document.querySelector('dialog[open]')) return;
     event.preventDefault();
     if (!isReadonly()) saveNote().catch(fail);
@@ -333,6 +334,7 @@ function bindEditor() {
   return window.phonote.onSaveBeforeClose(async () => {
     if (closing) return;
     closing = true;
+    state.position?.save();
     el('note-body').readOnly = true;
     try {
       if (state.classroom && !state.classroom.confirmDraftExit('关闭窗口')) return;
@@ -364,6 +366,7 @@ function bindEditor() {
 }
 
 async function openNote(noteId) {
+  if (state.sample || (state.compare?.active && !state.compare.confirmExit('打开其他笔记'))) return false;
   const serial = ++noteLoadSerial;
   const editor = el('note-body');
   editor.readOnly = true;
@@ -376,6 +379,8 @@ async function openNote(noteId) {
     if (serial === noteLoadSerial) editor.readOnly = isReadonly();
   }
   if (serial !== noteLoadSerial) return false;
+  state.position?.save();
+  state.compare?.clear();
   resetAssistant();
   if (state.openNote?.id !== note.id) resetAnnotationDraft();
   state.openNote = note;
@@ -617,8 +622,8 @@ function renderAnnotations(annotations) {
         const offset = locateTextAnchor(anchor, editor.value);
         if (offset < 0) { say('正文已修改，无法确定这段原文的位置'); return; }
         setReading(false);
-        editor.focus();
-        editor.setSelectionRange(offset, offset + anchor.quote.length);
+        revealSource(offset, offset + anchor.quote.length);
+        state.position?.save();
       });
     }
     card.append(meta, body);

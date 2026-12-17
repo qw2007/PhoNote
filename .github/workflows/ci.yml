@@ -76,6 +76,9 @@ jobs:
           test -f backend/sidecar.py
           test -f renderer/index.html
           test -f renderer/styles.css
+          test -s renderer/assets/example/secant.png
+          test -s renderer/assets/example/tangent.png
+          test -s scripts/prepare-math.cjs
           for asset in weather.webp stars.webp night.webp twilight.webp dawn.webp day.webp mountains.webp mark.svg space-grotesk.woff2 icons.css; do
             test -s "renderer/assets/$asset" || exit 1
           done

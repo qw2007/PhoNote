@@ -35,6 +35,39 @@
 .home-content .pane-heading { height: 32px; }
 .recent-section, #week-panel { min-width: 0; }
 .recent-section .pane-actions { gap: 12px; }
+.recent-section #resume-note { margin-right: auto; margin-left: 10px; color: var(--highlight); }
+@container page (max-width: 460px) {
+  .recent-section #resume-note { font-size: 12px; margin-left: 1px; padding-inline: 4px; }
+  .recent-section #resume-note::before { display: none; }
+}
+#sample-intro {
+  display: flex;
+  align-items: center;
+  padding: 9px 12px 9px 9px;
+  background: linear-gradient(103deg, #2c2b27, #242422);
+  border: 1px solid #ffffff13;
+  border-radius: 10px;
+  margin-block: 11px 5px;
+}
+#try-course {
+  flex: 1;
+  justify-content: start;
+  gap: 14px;
+  padding: 0;
+  text-align: left;
+  background: none;
+  white-space: normal;
+  color: var(--ink);
+  border-color: transparent;
+}
+#try-course img { width: clamp(70px, 9cqw, 110px); border-radius: 5px; }
+#try-course strong { font-size: 14px; font-weight: 550; }
+#try-course:hover strong { color: var(--highlight); }
+#try-course small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 4px; }
+#skip-course { flex: none; }
+@container page (max-width: 510px) {
+  #try-course img { display: none; }
+}
 #recent-views button { padding: 5px 8px; }
 #return-list:not(.covers) .course-cover { display: none; }
 #return-list.covers:not(:empty) {

@@ -114,10 +114,16 @@ async function withDemo(run, executable = process.argv[2] || 'dist/PhoNote-win32
   let app;
   try {
     await fs.writeFile(path.join(profile, 'settings.json'), JSON.stringify({ notesDir, aiMode: 'deepseek-web', hotkey: 'Control+Alt+P' }));
-    app = await electron.launch({ executablePath: path.resolve(executable), args: ['--user-data-dir=' + profile] });
-    const page = await app.firstWindow();
-    await page.locator('[role=tree]').waitFor();
-    const cdp = await page.context().newCDPSession(page);
+    let page, cdp;
+    async function restart(program = executable) {
+      if (app) await app.close();
+      app = await electron.launch({ executablePath: path.resolve(program), args: ['--user-data-dir=' + profile] });
+      page = await app.firstWindow();
+      await page.locator('[role=tree]').waitFor();
+      cdp = await page.context().newCDPSession(page);
+      return page;
+    }
+    await restart();
     async function resize(width, height, deviceScaleFactor) {
       await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size), [width, height]);
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false });
@@ -129,7 +135,7 @@ async function withDemo(run, executable = process.argv[2] || 'dist/PhoNote-win32
       await page.locator('#buffer img').nth(1).waitFor();
     }
     const seedLecture = () => demoLecture(page, notesDir, sample);
-    await run({ page, resize, seed, cdp, title, app, seedLecture });
+    await run({ page, resize, seed, cdp, title, app, seedLecture, restart, notesDir });
   } finally {
     if (app) await app.close();
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
@@ -148,13 +154,19 @@ async function demoLecture(page, notesDir, sample) {
     await send('PUT', '/notes/' + recent[1] + '/images', { expected_capture_ids: [], capture_ids: [captures[2]] });
     const lecture = await send('POST', note + '/lectures');
     const path = '/lectures/' + lecture.id;
-    const record = body => send('POST', path + '/events', body);
-    await record({ kind: 'capture', capture_id: captures[0] });
-    await record({ kind: 'mark', label: '让点 Q 沿曲线向 P 靠近' });
-    await record({ kind: 'question', label: '为什么不能直接代入 h = 0？' });
-    await record({ kind: 'capture', capture_id: captures[1] });
+    const text = (await send('GET', note)).body_md;
+    const link = (await send('GET', path)).can_review_passages;
+    const record = (body, quote) => {
+      const at = text.indexOf(quote);
+      if (link && at >= 0) body.passage = passageAt(text, at);
+      return send('POST', path + '/events', body);
+    };
+    await record({ kind: 'capture', capture_id: captures[0] }, '从割线到切线');
+    await record({ kind: 'mark', label: '让点 Q 沿曲线向 P 靠近' }, '写出差商');
+    await record({ kind: 'question', label: '为什么不能直接代入 h = 0？' }, '回看 18:42');
+    await record({ kind: 'capture', capture_id: captures[1] }, '代入点斜式');
     await send('POST', note + '/annotations', { kind: 'note', color: 'yellow', body_md: '先约去 h，再取极限。' });
-    await record({ kind: 'mark', label: '试着求点 (2, 4) 处的切线方程' });
+    await record({ kind: 'mark', label: '试着求点 (2, 4) 处的切线方程' }, '课后自测');
     await send('POST', path + '/end');
     const days = Object.keys(Daylight.studyWeek(new Date(), {}, 0));
     const minutes = [46, 78, 0, 52, 114, 72, 95];
@@ -226,6 +238,33 @@ async function captureDaylight(page) {
   await select(1050);
 }
 
+async function reviewScreens(page, resize) {
+  await resize(1366, 768, 1);
+  await page.evaluate(() => localStorage.setItem('phonote.daylight', '1050'));
+  await page.reload();
+  const shot = async name => {
+    await page.mouse.move(6, 12);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await document.getElementById('review-image').decode();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    await page.screenshot({ path: path.join(__dirname, '../docs/images/', name + '.png'), scale: 'css' });
+  };
+  await page.locator('#try-course').click();
+  await page.locator('#review-image[data-capture]').waitFor();
+  await page.locator('#reader .katex-display').first().waitFor();
+  await shot('example-class');
+  await page.locator('#reading-style').click();
+  await page.locator('#tone-paper').click();
+  await page.mouse.click(8, 175);
+  await shot('paper-review');
+  await page.locator('#reading-style').click();
+  await page.locator('#tone-dark').click();
+  await page.keyboard.press('Escape');
+  await page.locator('#review-close').click();
+}
+
 async function showcase({ page, resize, seed, seedLecture }) {
   await resize(1440, 950, 1.5);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -237,8 +276,19 @@ async function showcase({ page, resize, seed, seedLecture }) {
     });
     await page.screenshot({ path: path.join(__dirname, '../docs/images/', name + '.png') });
   };
+  if (process.argv.includes('--review-only')) {
+    await reviewScreens(page, resize);
+    await seed();
+    await seedLecture();
+    await page.locator('#resume-question').click();
+    await page.locator('#review-image[data-capture]').waitFor();
+    await shot('lecture-review');
+    return;
+  }
   await shot('sunprint-home');
   await captureDaylight(page);
+  await reviewScreens(page, resize);
+  await resize(1440, 950, 1.5);
   await seed();
   await page.getByTitle(title, { exact: true }).click();
   await page.locator('.capture-preview').nth(1).waitFor();
@@ -263,6 +313,9 @@ async function showcase({ page, resize, seed, seedLecture }) {
   await page.locator('#resume-question').waitFor();
   await shot('study-workbench');
   await page.locator('#resume-question').click();
+  await page.locator('#review-image[data-capture]').waitFor();
+  await shot('lecture-review');
+  await page.locator('#review-expand').click();
   await page.locator('#board-actions').waitFor();
   assert.match(await page.locator('#board-title').innerText(), /18:42.*h = 0/);
   await shot('lecture-question');
@@ -280,7 +333,7 @@ async function showcase({ page, resize, seed, seedLecture }) {
 }
 
 function runLectureDemo(run) {
-  // Node 22.12 ships node:sqlite behind a flag. Only the two commands that
+  // Node 22.12 ships node:sqlite behind a flag. Only the commands that
   // set up a fictional clock need this module, never the desktop client.
   const flag = '--experimental-sqlite';
   if (!require('node:module').isBuiltin('node:sqlite') && !process.execArgv.includes(flag)) {

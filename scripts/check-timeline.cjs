@@ -37,7 +37,17 @@ async function checkTimeline({ app, page, resize, seed, title }) {
   await capture(id);
   await events('capture').first().waitFor();
   assert.equal(await q('#note-images').isVisible(), false, 'Avoid repeating timeline slides in the editor');
-  await q('#toggle-timeline').click();
+  const caret = await q('#note-body').evaluate(async input => {
+    // Force a stale scroll checkpoint. Toggle the panel in the same task as
+    // a fresh caret move, before the debounced bookmark has been written.
+    input.setSelectionRange(0, 0);
+    state.position.save();
+    input.setSelectionRange(input.value.length, input.value.length);
+    document.getElementById('toggle-timeline').click();
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return input.selectionStart;
+  });
+  assert.equal(caret, body.length, 'A panel resize must not overwrite a fresh caret');
   assert.equal(await q('#note-images').isVisible(), true, 'Restore the previous film layout when the timeline closes');
   await q('#toggle-timeline').click();
   await events('capture').first().waitFor();
@@ -47,6 +57,9 @@ async function checkTimeline({ app, page, resize, seed, title }) {
   await events('mark').waitFor();
   await q('#lecture-question').click();
   await q('#event-label').fill('为什么不能直接代入零？');
+  // The link belongs to the paragraph at the start of the question, even if
+  // the user scrolls or places the caret elsewhere before committing it.
+  await q('#note-body').evaluate(input => input.setSelectionRange(0, 0));
   // A second client pauses between drafting a question and pressing Save.
   await rest('POST', '/lectures/' + session.id + '/pause');
   await q('#event-save').click();
@@ -56,6 +69,10 @@ async function checkTimeline({ app, page, resize, seed, title }) {
   await rest('POST', '/lectures/' + session.id + '/resume');
   await q('#event-save').click();
   await events('question').waitFor();
+  const linked = await rest('GET', '/lectures/' + session.id);
+  for (const kind of ['capture', 'mark', 'question']) {
+    assert.equal(linked.events.find(e => e.kind === kind).review?.passage?.quote, '继续推导，不丢草稿。', kind);
+  }
   await events('mark').locator('.event-edit').click();
   await q('#event-label').fill('先化简，再求极限');
   await q('#event-save').click();
@@ -137,8 +154,13 @@ async function checkTimeline({ app, page, resize, seed, title }) {
   await q('#next-question').click();
   await events('question').locator('.event-open:focus').waitFor();
   await page.keyboard.press('Enter');
+  await q('#review-image[data-capture]').waitFor();
+  await q('#review-expand').press('Enter');
   await q('#board-frame').waitFor();
   await page.keyboard.press('Escape');
+  await q('#review-expand:focus').waitFor();
+  await page.keyboard.press('Escape');
+  await events('question').locator('.event-open:focus').waitFor();
   await q('#begin-lecture').click();
   await q('#lecture-pause').waitFor();
   await page.keyboard.press('Control+m');
@@ -188,6 +210,12 @@ async function checkTimeline({ app, page, resize, seed, title }) {
   await events('question').waitFor();
   assert.equal(await q('#begin-lecture').isVisible(), false);
   assert.equal(await q('.event-tools').count(), 0);
+  await q('#compare-lecture').click();
+  await q('#review-board').waitFor();
+  for (const command of ['review-edit', 'review-link', 'review-write', 'review-resolve']) {
+    assert.equal(await q('#' + command).isVisible(), false, 'Read-only review cannot change ' + command);
+  }
+  await q('#review-close').click();
   await q('#home').click();
   assert.equal(await q('#start-lecture').isVisible(), false);
   assert.deepEqual(errors, []);

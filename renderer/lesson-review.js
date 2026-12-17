@@ -2,7 +2,7 @@
 
 // The workbench only has a preview. Always reopen the actual lesson before
 // acting on an event, since it might have changed since the preview was drawn.
-function bindLessonReview({ current, timeline, change, visit, withButton }) {
+function bindLessonReview({ current, timeline, change, compare, withButton }) {
   const resume = el('resume-question');
   const dialog = el('board-viewer');
   const actions = el('board-actions');
@@ -16,12 +16,24 @@ function bindLessonReview({ current, timeline, change, visit, withButton }) {
   function welcome(last, entry = null) {
     const question = last?.question;
     preview = question ? last : null;
-    recent = question ? null : entry?.node;
+    recent = entry?.node;
     const hasNext = Boolean(question || recent);
     el('welcome-intro').hidden = hasNext;
     el('welcome-resume').hidden = !hasNext;
     resume.hidden = !question;
-    el('resume-note').hidden = !recent;
+    const read = el('resume-note');
+    read.hidden = !recent;
+    // Preserve both destinations without crowding the panorama on a laptop.
+    read.classList.toggle('primary', !question);
+    read.classList.toggle('quiet', Boolean(question));
+    read.title = recent ? '继续阅读「' + recent.name + '」' : '';
+    if (question) {
+      read.removeAttribute('aria-describedby');
+      el('return-title').after(read);
+    } else {
+      read.setAttribute('aria-describedby', 'resume-label');
+      resume.after(read);
+    }
     el('start-lecture').classList.toggle('primary', !hasNext);
     el('resume-type').textContent = question ? '待解疑问' : '上次打开';
     el('resume-label').textContent = question?.label || recent?.name || '';
@@ -37,7 +49,9 @@ function bindLessonReview({ current, timeline, change, visit, withButton }) {
     if (!note) return;
     await selectNode(note, false);
     if (state.openNote?.id === note.id) {
+      const last = state.position.resume;
       setReading(true);
+      if (last?.lesson && last.event) await compare({ note_id: note.id, id: last.lesson }, last.event, true);
       el('reader').focus({ preventScroll: true });
     }
   });
@@ -80,9 +94,10 @@ function bindLessonReview({ current, timeline, change, visit, withButton }) {
 
   async function locate(event) {
     const switching = dialog.open;
-    if (!timeline.locate(event.id)) return;
+    if (state.compare.active) state.compare.choose(event);
+    else if (!timeline.locate(event.id)) return;
     if (!event.capture_id && dialog.open) dialog.close();
-    timeline.focusCurrent();
+    if (!state.compare.active) timeline.focusCurrent();
     if (event.capture_id) await open(event);
     if (switching && question()?.id === event.id) {
       const target = !next.disabled ? next : !resolve.hidden ? resolve : el('board-close');
@@ -93,11 +108,7 @@ function bindLessonReview({ current, timeline, change, visit, withButton }) {
   withButton('resume-question', async () => {
     const last = preview;
     if (!last) return;
-    await visit(last);
-    if (current()?.id !== last.id) return;
-    const event = current().events.find(item => item.id === last.question.id && !item.resolved);
-    if (event) await locate(event);
-    else say('这条疑问已经更新，请在时间轴中查看。');
+    await compare(last, last.question.id);
   });
 
   withButton('board-resolve', async () => {
@@ -118,7 +129,7 @@ function bindLessonReview({ current, timeline, change, visit, withButton }) {
   });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
-    if (viewing && !actions.hidden && !el('timeline-panel').hidden) timeline.focusCurrent();
+    if (viewing && !state.compare.active && !actions.hidden && !el('timeline-panel').hidden) timeline.focusCurrent();
     viewing = null;
   });
   return { welcome, open };

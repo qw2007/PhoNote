@@ -71,6 +71,7 @@ function bindLessonEditor({ commit, finish, showSource }) {
       const boards = anchored ? lesson.events.filter(e => e.kind === 'capture' && e.capture_id) : [];
       drafts.set(id, {
         id, event, anchored, boards, boardId: boards.at(-1)?.id || '',
+        passage: !event && lesson.can_review_passages ? state.position.passage() : null,
         offset: event?.offset_ms ?? Math.max(Math.floor(now), boards.at(-1)?.offset_ms || 0),
         text: event?.label || '', busy: false,
       });

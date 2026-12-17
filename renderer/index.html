@@ -9,6 +9,7 @@
     <title>PhoNote</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="assets/icons.css" />
+    <link rel="stylesheet" href="assets/katex/katex.min.css" />
     <link rel="stylesheet" href="series.css" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="daylight.css" />
@@ -18,6 +19,8 @@
     <link rel="stylesheet" href="viewer.css" />
     <link rel="stylesheet" href="classroom.css" />
     <link rel="stylesheet" href="workbench.css" />
+    <link rel="stylesheet" href="reader.css" />
+    <link rel="stylesheet" href="compare.css" />
   </head>
   <body>
     <header class="toolbar">
@@ -33,6 +36,24 @@
       </button>
       <div class="spacer"></div>
       <span id="mode"></span>
+      <div class="review-only review-nav">
+        <span class="review-crumb" data-icon="folder" id="review-course"></span>
+        <span data-icon="chevron-right" id="review-name">对照复习</span>
+        <div class="spacer"></div>
+        <button type="button" id="review-help" class="icon" data-icon="keyboard" popovertarget="review-keys" title="复习快捷键（?）" aria-label="复习快捷键"></button>
+        <div id="review-keys" popover>
+          <h2>对照复习</h2>
+          <p>上一个 / 下一个时间点 <kbd>←</kbd> <kbd>→</kbd></p>
+          <p>收起或展开板书 <kbd>B</kbd></p>
+          <p>选段关联时间点 <kbd>L</kbd></p>
+          <p>编辑当前段，也可双击正文 <kbd>E</kbd></p>
+          <p>补写思路 <kbd>N</kbd></p>
+          <p>完成编辑或保存思路 <kbd>Ctrl Enter</kbd></p>
+          <p>解决或重开疑问 <kbd>R</kbd></p>
+          <p>取消操作或退出复习 <kbd>Esc</kbd></p>
+        </div>
+        <button type="button" id="review-close" data-icon="chevron-left" title="退出对照复习（Esc）">返回笔记</button>
+      </div>
       <button type="button" id="live-lecture" hidden title="回到当前课堂"><time>00:00</time></button>
       <div id="panel-switches" role="group" aria-label="工作区面板">
         <button id="toggle-timeline" data-icon="history" type="button" aria-controls="timeline-panel" aria-expanded="false" aria-label="课堂时间轴" title="课堂时间轴（Ctrl+Shift+L）" hidden><span>时间轴</span></button>
@@ -131,6 +152,13 @@
                 </div>
               </div>
               <div id="return-list"></div>
+              <div id="sample-intro" hidden>
+                <button id="try-course" type="button">
+                  <img src="assets/example/secant.png" alt="">
+                  <span><strong>体验示例课 · 导数的几何意义</strong><small>试试对照板书、补写思路。退出后自动重置。</small></span>
+                </button>
+                <button class="quiet" type="button" id="skip-course" title="以后可在工作台按 Ctrl+Shift+P 搜索示例课">跳过</button>
+              </div>
               <div id="start-list">
                 <button id="start-course" data-icon="folder-plus"><strong>新建课程目录</strong><span>让笔记和板书按课程归档</span></button>
                 <button id="start-screen" data-icon="monitor"><strong>选择课件屏幕</strong><span>双屏上课时只截课件所在的屏幕</span></button>
@@ -185,12 +213,29 @@
             </section>
             <div class="paper">
               <div class="writing-bar">
+                <button type="button" id="review-contents" class="review-only quiet" data-icon="list" popovertarget="review-index" title="本讲时间点">课堂笔记</button>
+                <div id="review-index" popover aria-label="本讲时间点"></div>
                 <div class="switch" role="group" aria-label="正文模式">
                   <button type="button" id="write" aria-pressed="true" data-icon="pen-line">编辑</button>
-                  <button type="button" id="read" aria-pressed="false" data-icon="book-open">阅读</button>
+                  <button type="button" id="read" aria-pressed="false" data-icon="book-open" title="阅读 · 双击段落就地编辑">阅读</button>
                 </div>
                 <div class="spacer"></div>
                 <span class="editor-state" id="editor-save-state" role="status" aria-live="polite"></span>
+                <button type="button" id="review-link" class="review-only quiet" data-icon="link" title="选择正文段落与当前时间点关联（L）">关联段落</button>
+                <button type="button" id="review-edit" class="review-only quiet" data-icon="pen-line" title="编辑当前段（E）">编辑</button>
+                <button class="icon" type="button" id="reading-style" data-icon="type" popovertarget="reading-settings" aria-label="纸色和字号" title="纸色和字号"></button>
+                <button type="button" id="review-toggle" data-icon="panel-right" class="review-only icon" aria-controls="review-board" aria-expanded="true" aria-label="收起板书" title="收起板书（B）"></button>
+                <div id="reading-settings" popover aria-label="正文外观">
+                  <div class="row" role="group" aria-label="纸色">
+                    <button type="button" id="tone-dark" aria-pressed="true">夜墨</button>
+                    <button type="button" id="tone-paper" aria-pressed="false">暖纸</button>
+                  </div>
+                  <div class="row" role="group" aria-label="字号">
+                    <button type="button" class="icon" data-icon="minus" id="size-down" aria-label="减小字号"></button>
+                    <button type="button" id="size-default" title="恢复默认字号" aria-label="恢复默认字号"></button>
+                    <button type="button" class="icon" data-icon="plus" id="size-up" aria-label="增大字号"></button>
+                  </div>
+                </div>
                 <button class="icon" id="save" data-icon="save" title="保存笔记（Ctrl+S）" aria-label="保存笔记" aria-keyshortcuts="Control+S Meta+S"></button>
                 <button class="icon" id="focus-mode" data-icon="maximize-2" title="专注模式（Ctrl+Shift+F）" aria-label="专注模式" aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-pressed="false"></button>
                 <button class="icon" data-icon="ellipsis" popovertarget="note-tools" aria-label="导出与历史版本" title="导出与历史版本"></button>
@@ -200,10 +245,57 @@
                   <button id="rollback" data-icon="rotate-ccw">回滚到最新版本</button>
                 </div>
               </div>
+              <div id="review-guidance" role="status" hidden></div>
               <textarea id="note-body" aria-label="笔记正文" placeholder="写下课堂要点，支持 Markdown…" spellcheck="false"></textarea>
               <div id="reader" role="region" tabindex="0" aria-label="阅读笔记" hidden></div>
             </div>
+            <div id="review-sash" class="review-only" role="separator" aria-orientation="vertical" aria-controls="reader review-board" aria-label="调整正文和板书宽度" tabindex="0" title="拖动或按左右方向键调整宽度，双击或按 Enter 复原"></div>
+            <aside id="review-board" class="review-only" aria-label="板书对照">
+              <div class="review-heading">
+                <h2 data-icon="images">板书对照</h2>
+                <div class="spacer"></div>
+                <button type="button" class="icon" id="review-board-prev" data-icon="chevron-left" title="上一张板书" aria-label="上一张板书"></button>
+                <span id="review-board-count"></span>
+                <button type="button" class="icon" id="review-board-next" data-icon="chevron-right" title="下一张板书" aria-label="下一张板书"></button>
+                <button type="button" class="icon" id="review-expand" data-icon="maximize-2" title="全屏查看原图" aria-label="全屏查看原图"></button>
+              </div>
+              <div class="review-scroll">
+                <button type="button" id="review-frame" aria-label="查看原图" hidden><img id="review-image" alt="课堂板书"></button>
+                <p id="review-no-image" hidden></p>
+                <section id="review-detail">
+                  <div class="review-byline">
+                    <strong id="review-kind"></strong>
+                    <time id="review-stamp"></time>
+                    <span id="review-source"></span>
+                  </div>
+                  <h3 id="review-label" aria-live="polite"></h3>
+                  <div id="thought-content" hidden></div>
+                  <div class="review-actions">
+                    <button type="button" id="review-resolve" class="primary" data-icon="check" aria-pressed="false" title="解决或重新打开疑问（R）">标为已解决</button>
+                    <button type="button" id="review-write" data-icon="pen-line" title="单独保存，不改动正文（N）">补写思路</button>
+                    <button type="button" id="review-ask" class="quiet" data-icon="sparkles" title="准备提问，确认后再发送">问 AI</button>
+                  </div>
+                  <div id="thought-edit" hidden>
+                    <label for="thought-text">我的思路 <span>单独保存，不改动原文</span></label>
+                    <textarea id="thought-text" rows="3" maxlength="20000" placeholder="写下你弄懂的这一步，支持公式…"></textarea>
+                    <div class="review-actions">
+                      <button type="button" id="thought-save" class="primary" data-icon="check" title="保存思路（Ctrl+Enter）">保存思路</button>
+                      <button type="button" id="thought-cancel">取消</button>
+                    </div>
+                  </div>
+                  <p id="review-error" role="alert" hidden></p>
+                </section>
+              </div>
+            </aside>
           </div>
+          <footer id="review-rail" class="review-only">
+            <div class="review-clock"><time id="review-time"></time> / <time id="review-duration"></time></div>
+            <nav id="review-track" aria-label="课堂时间点"></nav>
+            <div class="review-step">
+              <button type="button" class="icon" id="review-prev" data-icon="chevron-left" aria-label="上一个时间点" title="上一个时间点（←）"></button>
+              <button type="button" class="icon" id="review-next" data-icon="chevron-right" aria-label="下一个时间点" title="下一个时间点（→）"></button>
+            </div>
+          </footer>
         </article>
       </section>
 
@@ -224,6 +316,7 @@
             <div class="lesson-counter">
               <time id="lesson-duration">00:00</time>
               <div class="pane-actions">
+                <button type="button" id="compare-lecture" data-icon="panel-right" hidden>对照复习</button>
                 <button type="button" id="lecture-pause" class="icon" data-icon="pause" aria-label="暂停上课" title="暂停上课"></button>
                 <button type="button" id="lecture-end">下课</button>
               </div>
@@ -614,13 +707,21 @@
     <script src="displays.js"></script>
     <script src="viewer.js"></script>
     <script src="assistant.js"></script>
+    <script src="assets/katex/katex.min.js"></script>
     <script src="reading.js"></script>
+    <script src="position.js"></script>
+    <script src="paragraph.js"></script>
     <script src="daylight.js"></script>
     <script src="timepiece.js"></script>
     <script src="captures.js"></script>
     <script src="timeline.js"></script>
     <script src="lesson-editor.js"></script>
     <script src="lesson-review.js"></script>
+    <script src="review-layout.js"></script>
+    <script src="review-passages.js"></script>
+    <script src="review-board.js"></script>
+    <script src="compare.js"></script>
+    <script src="example.js"></script>
     <script src="classroom.js"></script>
     <script src="workbench.js"></script>
     <script src="workspace.js"></script>
