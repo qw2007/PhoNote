@@ -11,10 +11,10 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -36,8 +36,13 @@ jobs:
           $base = 'https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/52d6c8ffea26cc873ac5ad116f8631268d7eb503'
           $zip = Get-VerifiedFile "https://github.com/qw2007/PhoNote/releases/download/v$version/PhoNote-$version-win32-x64.zip" 'client.zip' $release.portableSha256
           $server = Get-VerifiedFile 'https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cpu-x64.zip' 'server.zip' '6ddc1b22f4d41c191097cb1474e6ccc64d76f006c2b178cb04c61e64cddc103f'
+          # This llama.cpp build delegates WebP decoding to ffmpeg and ffprobe.
+          $ffmpeg = Get-VerifiedFile 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' 'ffmpeg.zip' 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
           $model = Get-VerifiedFile "$base/Qwen3VL-2B-Instruct-Q4_K_M.gguf" 'model.gguf' '089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae'
           $projector = Get-VerifiedFile "$base/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf" 'mmproj.gguf' 'f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82'
           [IO.Compression.ZipFile]::ExtractToDirectory($zip, "$env:RUNNER_TEMP/client")
           [IO.Compression.ZipFile]::ExtractToDirectory($server, "$env:RUNNER_TEMP/server")
+          [IO.Compression.ZipFile]::ExtractToDirectory($ffmpeg, "$env:RUNNER_TEMP/ffmpeg")
+          $env:LLAMA_ARG_VIDEO_FFMPEG_DIR = (Get-ChildItem "$env:RUNNER_TEMP/ffmpeg" -Recurse -Filter ffprobe.exe).DirectoryName
+          if (!(Test-Path "$env:LLAMA_ARG_VIDEO_FFMPEG_DIR/ffmpeg.exe")) { throw 'Missing FFmpeg decoder' }
           node scripts/check-vision.cjs "$env:RUNNER_TEMP/client/PhoNote.exe" "$env:RUNNER_TEMP/server/llama-server.exe" $model $projector

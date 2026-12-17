@@ -41,7 +41,13 @@ async function checkVision({ page, notesDir }, base, key) {
   console.log('Settings passed with real inference: text and red/blue/green PNG.');
 
   // Read an image-only value through the actual note discussion route.
-  const result = await page.evaluate(async () => {
+  for (const mediaType of ['image/png', 'image/webp']) {
+    const result = await page.evaluate(readSlide, mediaType === 'image/png');
+    assert.deepEqual(result, { mediaType, digits: '4827', body: '保留正文', edits: 0 });
+    console.log('Note chat passed:', mediaType, 'digits recognized, original Markdown unchanged.');
+  }
+
+  async function readSlide(keepOriginal) {
     const post = (path, body) => window.phonote.rest({ method: 'POST', path, body });
     const canvas = document.createElement('canvas');
     canvas.width = 448;
@@ -55,6 +61,7 @@ async function checkVision({ page, notesDir }, base, key) {
     ctx.fillText('4827', 224, 150);
     const slide = await post('/captures', {
       image_b64: canvas.toDataURL().split(',')[1], width: 448, height: 224, source: 'shell',
+      keep_original: keepOriginal,
     });
     const note = await post('/notes', {
       parent_id: null, title: '黑板练习', capture_ids: [slide.capture_id], body_md: '保留正文',
@@ -65,10 +72,8 @@ async function checkVision({ page, notesDir }, base, key) {
       context: { text: '', capture_ids: [slide.capture_id] },
     });
     const saved = await window.phonote.rest({ method: 'GET', path: target });
-    return { digits: reply.summary.trim(), body: saved.body_md, edits: reply.edits.length };
-  });
-  assert.deepEqual(result, { digits: '4827', body: '保留正文', edits: 0 });
-  console.log('Note chat passed: image-only digits recognized, no edits to the original Markdown.');
+    return { mediaType: slide.media_type, digits: reply.summary.trim(), body: saved.body_md, edits: reply.edits.length };
+  }
 }
 
 async function main() {
@@ -88,7 +93,14 @@ async function main() {
       '--host', '127.0.0.1', '--port', String(port), '--api-key-file', keyFile, '--no-ui',
       '--model', model, '--mmproj', projector, '--alias', 'Qwen3-VL-2B-Instruct',
       '--threads', '4', '--ctx-size', '8192', '--parallel', '2', '--n-gpu-layers', '0',
-    ], { cwd: dir, windowsHide: true, stdio: 'ignore' });
+    ], { cwd: dir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    child.stderr.on('data', chunk => {
+      for (const line of String(chunk).split('\n')) {
+        if (/failed to decode|ffprobe failed|failed to start ffmpeg|video is not supported/i.test(line)) {
+          console.error(line.slice(0, 180));
+        }
+      }
+    });
     await once(child, 'spawn');
     const deadline = Date.now() + 90000;
     while (true) {
