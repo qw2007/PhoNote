@@ -147,8 +147,13 @@ async function checkWorkspace(app, notesDir) {
   await editor.fill(text + ' 快捷键保存。');
   await editor.press('Control+s');
   await page.locator('#editor-save-state').filter({ hasText: '已保存' }).waitFor();
-  await assistant.click();
+  // Close annotations first. On short displays opening AI auto-hides them,
+  // so clicking annotations afterwards would reopen them and hide AI.
+  assert.equal(await annotations.getAttribute('aria-expanded'), 'true');
   await annotations.click();
+  await assistant.click();
+  assert.equal(await assistant.getAttribute('aria-expanded'), 'true');
+  assert.equal(await annotations.getAttribute('aria-expanded'), 'false');
   await page.reload();
   await page.locator('#tree [role="tree"]').waitFor();
   assert.equal(await assistant.getAttribute('aria-expanded'), 'true');
