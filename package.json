@@ -24,6 +24,7 @@
     "test:desktop": "node scripts/check-desktop.cjs",
     "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1",
     "postpackage": "npm run test:desktop",
+    "package:signed": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-signed.ps1",
     "preinstaller": "node scripts/prepare-math.cjs",
     "installer": "electron-builder --win nsis --publish never",
     "postinstaller": "npm run test:desktop -- dist-installer/win-unpacked/PhoNote.exe"

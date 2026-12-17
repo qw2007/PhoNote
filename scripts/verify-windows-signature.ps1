@@ -5,10 +5,12 @@ param(
     [ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$Thumbprint
 )
 $ErrorActionPreference = 'Stop'
+Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1"
 foreach ($file in $Path) {
     $item = Get-Item -LiteralPath $file
     $signature = Get-AuthenticodeSignature -LiteralPath $item.FullName
     if ($signature.Status -ne 'Valid' -or !$signature.SignerCertificate -or
+        $signature.SignerCertificate.Subject -eq $signature.SignerCertificate.Issuer -or
         $signature.SignatureType -ne 'Authenticode') {
         throw "No valid embedded Authenticode signature on $($item.Name): $($signature.Status)"
     }
