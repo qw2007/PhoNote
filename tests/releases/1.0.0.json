@@ -1,0 +1,8 @@
+{
+  "installerSha256": "b5eb0dce6a8cb0e8fd43fad70baad11f0db2bc4ea797ed53ca88d0e958887de7",
+  "signed": false,
+  "upgradeFrom": {
+    "0.3.1": "30441931635a7461cf255f399ddc366de4b87e68ce1f04018a6135fcd699ca85",
+    "0.9.1": "009a5911992117492c3da190dff91695b93ebbe0b91ac868f7d78199e086fb64"
+  }
+}

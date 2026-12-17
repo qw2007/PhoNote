@@ -1,0 +1,29 @@
+name: Windows release verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Install from ${{ matrix.from }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [clean, '0.3.1', '0.9.1']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the test harness without downloading a separate Electron
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install the public EXE, exercise the installed client, then uninstall
+        shell: pwsh
+        run: ./scripts/check-windows-install.ps1 -From '${{ matrix.from }}'
