@@ -91,6 +91,8 @@
 
 ## 上课前安装
 
+v1.0.0 已通过 Windows 全新安装、从 0.3.1 和 0.9.1 升级、卸载及便携版测试。[查看签名测试证明](https://github.com/qw2007/PhoNote/attestations/82843942) · [核对下载文件与实测范围](docs/windows-release.md) · [查看真实模型读图测试](https://github.com/qw2007/PhoNote/actions/runs/50060271513)
+
 1. 下载页面顶部的安装版，双击安装。也可以将便携版 ZIP 完整解压到新文件夹，运行 `PhoNote.exe`。两种版本都自带本机笔记服务和 Python 运行时。Windows 程序未签名，可用 [SHA-256 校验文件](https://github.com/qw2007/PhoNote/releases/download/v1.0.0/PhoNote-1.0.0-SHA256SUMS.txt) 核对下载内容。升级前请保存笔记、退出旧版并[备份笔记库](#导出与备份)。[查看所有版本](https://github.com/qw2007/PhoNote/releases)
 2. 打开右上角 **设置 → 本机服务**，勾选 **使用内置后端**。默认笔记目录是 `%USERPROFILE%\PhoNote`，默认 AI 模式是 `off`。保存后检查左下角的服务指示灯。要查看端口，请回到 **设置 → 本机服务**。
 3. 在课件窗口按一次 `Ctrl+Alt+P`，切回 PhoNote 检查左下方 **截图暂存区** 有没有缩略图。用副屏听课时，在 **设置 → 截图 → 课件屏幕** 按预览图选中播放课件的屏幕并保存。默认跟随系统主屏幕。固定的屏幕断开后，PhoNote 会提示重新选择。若快捷键被占用，可在 **截图热键 → 录制** 中换一个组合。
@@ -212,6 +214,8 @@ npm run installer
 ```
 
 便携 ZIP 在 `dist/`，NSIS 安装程序在 `dist-installer/`。两种构建都会用临时笔记库运行七组桌面测试。用 `npm run test:desktop -- "安装目录\PhoNote.exe"` 检查指定程序，或运行 `npm run test:reading`、`npm run test:review` 单独检查续读和对照复习。缺少 Electron 二进制时，可运行 `node node_modules/electron/install.js`。[构建脚本](scripts/build-backend.ps1) · [CI 检查](.github/workflows/ci.yml)
+
+发布者可使用 Windows 证书存储中的代码签名证书运行 `npm run package:signed`，生成单独的已签名安装包、便携版与校验文件。[签名构建与发布验证步骤](docs/windows-release.md#维护者构建带-windows-签名的版本)
 
 ## 和 DRiver-api 的关系
 
