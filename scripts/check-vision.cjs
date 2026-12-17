@@ -84,7 +84,8 @@ async function main() {
   const port = await localPort();
   const base = 'http://127.0.0.1:' + port;
   const key = randomBytes(32).toString('hex');
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'phonote-vision-'));
+  const temp = await fs.realpath(os.tmpdir());
+  const dir = await fs.mkdtemp(path.join(temp, 'phonote-vision-'));
   const keyFile = path.join(dir, 'key');
   let child;
   try {
@@ -118,8 +119,12 @@ async function main() {
       child.kill();
       await stopped;
     }
-    await fs.rm(keyFile, { force: true });
-    await fs.rmdir(dir);
+    // FFmpeg may leave a cache file behind in the server working directory.
+    const target = await fs.realpath(dir);
+    assert.equal(path.dirname(target), temp);
+    assert.equal(target, dir);
+    assert.ok(path.basename(target).startsWith('phonote-vision-'));
+    await fs.rm(target, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
   }
 }
 
