@@ -17,7 +17,9 @@ $links = 'DesktopDirectory', 'Programs' | ForEach-Object {
 }
 
 function Get-PhoNoteEntry {
-    Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+    if (!(Test-Path -LiteralPath $key)) { return }
+    Get-ItemProperty "$key\*" |
         Where-Object DisplayName -Match '^PhoNote( |$)'
 }
 
@@ -43,6 +45,7 @@ function Install-PhoNote([string]$Target, [string]$Digest) {
     }
     Invoke-Setup $path
     $entries = @(Get-PhoNoteEntry)
+    Write-Host "Installed apps entries: $($entries.Count), version: $($entries.DisplayVersion)"
     if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne $Target -or
         !$entries[0].UninstallString.Contains($uninstaller, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Missing, stale or duplicate entry under Installed apps.'
