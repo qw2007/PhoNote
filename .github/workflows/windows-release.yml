@@ -8,22 +8,62 @@ permissions:
 
 jobs:
   windows:
-    name: Install from ${{ matrix.from }}
+    name: Windows / ${{ matrix.from }}
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        from: [clean, '0.3.1', '0.9.1']
+        from: [clean, '0.3.1', '0.9.1', portable]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - name: Install the test harness without downloading a separate Electron
         run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Install the public EXE, exercise the installed client, then uninstall
+      - name: Verify the public release in a disposable Windows profile
         shell: pwsh
         run: ./scripts/check-windows-install.ps1 -From '${{ matrix.from }}'
+
+  attest:
+    name: Sign Windows test results
+    needs: windows
+    if: github.repository == 'qw2007/PhoNote' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # Only this job can sign. It never runs the downloaded binaries or npm code.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Select the two digests pinned and tested by the Windows jobs
+        run: |
+          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' package.json)
+          jq -er --arg v "$version" '
+            "\(.installerSha256)  PhoNote-Setup-\($v)-x64.exe",
+            "\(.portableSha256)  PhoNote-\($v)-win32-x64.zip"
+          ' "tests/releases/$version.json" > verified.sha256
+          test "$(grep -cE '^[0-9a-f]{64}  PhoNote-' verified.sha256)" = 2
+      - name: Attest the test run for the downloaded installer and ZIP
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: verified.sha256
+          create-storage-record: false
+          predicate-type: https://in-toto.io/attestation/test-result/v0.1
+          predicate: |
+            {
+              "result": "PASSED",
+              "configuration": [
+                {"uri": "https://github.com/${{ github.repository }}/blob/${{ github.sha }}/.github/workflows/windows-release.yml"}
+              ],
+              "url": "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}",
+              "passedTests": ["Windows / clean", "Windows / 0.3.1", "Windows / 0.9.1", "Windows / portable"],
+              "failedTests": [],
+              "warnedTests": []
+            }

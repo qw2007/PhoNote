@@ -9,6 +9,9 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $release = Get-Content "tests/releases/$version.json" -Raw | ConvertFrom-Json -AsHashtable
 $lock = Get-Content backend/backend-lock.json -Raw | ConvertFrom-Json
+if ($release.signed -isnot [bool] -or ($release.signed -and $release.signerThumbprint -notmatch '^[a-f0-9]{40}$')) {
+    throw 'Signed releases must pin the expected signing certificate.'
+}
 $install = Join-Path $env:LOCALAPPDATA 'Programs\PhoNote'
 $exe = Join-Path $install 'PhoNote.exe'
 $uninstaller = Join-Path $install 'Uninstall PhoNote.exe'
@@ -28,20 +31,24 @@ function Invoke-Setup([string]$Path) {
     if ($process.ExitCode -ne 0) { throw "$Path exited with code $($process.ExitCode)" }
 }
 
-function Install-PhoNote([string]$Target, [string]$Digest) {
+function Get-ReleaseFile([string]$Target, [string]$Name, [string]$Digest) {
     if ($Target -notmatch '^\d+\.\d+\.\d+$' -or $Digest -notmatch '^[a-f0-9]{64}$') {
-        throw 'Expected a pinned installer version and SHA-256.'
+        throw 'Expected a pinned release version and SHA-256.'
     }
-    $name = "PhoNote-Setup-$Target-x64.exe"
-    $path = Join-Path $env:RUNNER_TEMP $name
-    $url = "https://github.com/qw2007/PhoNote/releases/download/v$Target/$name"
+    $path = Join-Path $env:RUNNER_TEMP $Name
+    $url = "https://github.com/qw2007/PhoNote/releases/download/v$Target/$Name"
     curl.exe --fail --silent --show-error --location --retry 3 --max-time 240 --output $path -- $url
     if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $path).Hash -ne $Digest) {
-        throw "Unverified installer $name"
+        throw "Unverified release asset $Name"
     }
-    Write-Host "Verified SHA-256 $Digest for $name"
+    Write-Host "Verified SHA-256 $Digest for $Name"
+    return $path
+}
+
+function Install-PhoNote([string]$Target, [string]$Digest) {
+    $path = Get-ReleaseFile $Target "PhoNote-Setup-$Target-x64.exe" $Digest
     if ($Target -eq $version -and $release.signed) {
-        & "$PSScriptRoot/verify-windows-signature.ps1" -Path $path
+        & "$PSScriptRoot/verify-windows-signature.ps1" -Path $path -Thumbprint $release.signerThumbprint
     }
     Invoke-Setup $path
     $entries = @(Get-PhoNoteEntry)
@@ -67,7 +74,12 @@ foreach ($item in @($install, "$env:ProgramFiles\PhoNote") + $links) {
 }
 if (Get-PhoNoteEntry) { throw 'Refusing to modify an existing installation.' }
 
-if ($From -ne 'clean') {
+if ($From -eq 'portable') {
+    $zip = Get-ReleaseFile $version "PhoNote-$version-win32-x64.zip" $release.portableSha256
+    $install = Join-Path $env:RUNNER_TEMP 'unpacked-portable'
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $install)
+    $exe = Join-Path $install 'PhoNote.exe'
+} elseif ($From -ne 'clean') {
     Install-PhoNote $From $release.upgradeFrom[$From]
     if ($From -eq '0.9.1') {
         # Keep the actual old executable so check-upgrade can seed a disposable library.
@@ -75,7 +87,7 @@ if ($From -ne 'clean') {
         Copy-Item -LiteralPath $install -Destination $previous -Recurse
     }
 }
-Install-PhoNote $version $release.installerSha256
+if ($From -ne 'portable') { Install-PhoNote $version $release.installerSha256 }
 $bin = Join-Path $install 'resources\app\backend\bin'
 $info = Get-Content -LiteralPath "$bin\phonote-backend.build.json" -Raw | ConvertFrom-Json
 if ($info.productVersion -ne $version -or $info.driverApiCommit -ne $lock.commit -or
@@ -83,16 +95,23 @@ if ($info.productVersion -ne $version -or $info.driverApiCommit -ne $lock.commit
     throw 'Unexpected bundled driver.'
 }
 if ($release.signed) {
-    & "$PSScriptRoot/verify-windows-signature.ps1" -Path $exe, "$bin\phonote-backend.exe", $uninstaller
+    $signedFiles = @($exe, "$bin\phonote-backend.exe", "$install\resources\elevate.exe")
+    if ($From -ne 'portable') { $signedFiles += $uninstaller }
+    & "$PSScriptRoot/verify-windows-signature.ps1" -Path $signedFiles -Thumbprint $release.signerThumbprint
 }
 if ($From -eq '0.9.1') {
     node scripts/check-upgrade.cjs "$previous\PhoNote.exe" $exe
-} elseif ($From -eq 'clean') {
+} elseif ($From -in 'clean', 'portable') {
     node scripts/check-desktop.cjs $exe
 } else {
     node scripts/check-workspace.cjs $exe
 }
 if ($LASTEXITCODE) { throw "Installed desktop checks failed with exit code $LASTEXITCODE." }
+if ($From -eq 'portable') {
+    if (Get-PhoNoteEntry) { throw 'Portable build created an installation entry.' }
+    Write-Host 'Portable desktop verified without installation.'
+    return
+}
 
 Invoke-Setup $uninstaller
 foreach ($item in @($exe, $uninstaller, "$bin\phonote-backend.exe") + $links) {

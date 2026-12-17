@@ -1,5 +1,6 @@
 {
   "installerSha256": "b5eb0dce6a8cb0e8fd43fad70baad11f0db2bc4ea797ed53ca88d0e958887de7",
+  "portableSha256": "35e9e0cced331c0a72f85555f999bd424cf799aee380ce20e2e05d92e1707e6d",
   "signed": false,
   "upgradeFrom": {
     "0.3.1": "30441931635a7461cf255f399ddc366de4b87e68ce1f04018a6135fcd699ca85",
